@@ -30,6 +30,20 @@ function toggleViewMode() {
   viewMode.value = viewMode.value === 'scene' ? 'list' : 'scene'
   localStorage.setItem(FARM_VIEW_STORAGE_KEY, viewMode.value)
 }
+
+// 列表视图的卡片密度：默认 4×6 大卡片、平铺（不限列数）。同样记在本地。
+const CARD_SIZE_STORAGE_KEY = 'farm_land_card_size'
+type CardSize = 'default' | 'tile'
+const CARD_SIZE_OPTIONS: Array<{ value: CardSize, label: string }> = [
+  { value: 'default', label: '默认' },
+  { value: 'tile', label: '平铺' },
+]
+const storedCardSize = localStorage.getItem(CARD_SIZE_STORAGE_KEY) as CardSize | null
+const cardSize = ref<CardSize>(CARD_SIZE_OPTIONS.some(option => option.value === storedCardSize) ? storedCardSize! : 'default')
+function setCardSize(value: CardSize) {
+  cardSize.value = value
+  localStorage.setItem(CARD_SIZE_STORAGE_KEY, value)
+}
 const confirmVisible = ref(false)
 const farmViewport = ref<HTMLElement | null>(null)
 const farmStageWidth = ref<number | null>(null)
@@ -248,7 +262,7 @@ onUnmounted(() => {
     <div class="rounded-lg bg-white shadow dark:bg-gray-800">
       <!-- Header with Title and Actions -->
       <div class="flex flex-col items-stretch justify-between gap-3 border-b border-gray-100 p-4 sm:flex-row sm:items-center dark:border-gray-700">
-        <div class="flex items-center justify-between gap-2 sm:justify-start sm:gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 sm:justify-start sm:gap-3">
           <h3 class="flex items-center gap-2 text-lg font-bold">
             <div class="i-carbon-grid text-xl" />
             土地详情
@@ -263,6 +277,25 @@ onUnmounted(() => {
             <div :class="viewMode === 'scene' ? 'i-carbon-list' : 'i-carbon-grid'" />
             <span>{{ viewMode === 'scene' ? '列表' : '场景' }}</span>
           </button>
+          <!-- 卡片密度只在列表视图下有意义 -->
+          <div
+            v-if="viewMode === 'list'"
+            class="flex flex-none overflow-hidden border border-gray-200 rounded dark:border-gray-700"
+          >
+            <button
+              v-for="option in CARD_SIZE_OPTIONS"
+              :key="option.value"
+              type="button"
+              class="px-2 py-1 text-xs transition"
+              :class="cardSize === option.value
+                ? 'bg-gray-100 text-gray-900 font-medium dark:bg-gray-700 dark:text-gray-100'
+                : 'text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-800'"
+              :aria-pressed="cardSize === option.value"
+              @click="setCardSize(option.value)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
         </div>
         <div class="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
           <button
@@ -373,7 +406,7 @@ onUnmounted(() => {
               @fertilize="handleLandFertilize"
             />
           </div>
-          <FarmLandList v-else :lands="lands" />
+          <FarmLandList v-else :lands="lands" :size="cardSize" />
         </div>
       </div>
     </div>

@@ -3,7 +3,21 @@ import { computed } from 'vue'
 
 const props = defineProps<{
   lands: any[]
+  /** 卡片密度：默认 4×6 大卡片、平铺（不限列数）。 */
+  size?: 'default' | 'tile'
 }>()
+
+/** 两种布局的网格类必须写成字面量，否则 UnoCSS 扫描不到。 */
+const GRID_CLASS = {
+  default: 'grid grid-cols-[repeat(2,minmax(0,300px))] justify-center gap-3 sm:grid-cols-[repeat(4,minmax(0,300px))]',
+  tile: 'grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2',
+}
+
+const IMAGE_BOX_CLASS = { default: 'h-20', tile: 'h-12' }
+const IMAGE_CLASS = { default: 'h-20 w-20', tile: 'h-12 w-12' }
+const NAME_CLASS = { default: 'text-base', tile: 'text-sm' }
+
+const sizeKey = computed(() => props.size || 'default')
 
 const STATUS_LABEL: Record<string, string> = {
   harvestable: '可收获',
@@ -27,6 +41,16 @@ const STATUS_CLASS: Record<string, string> = {
 
 /** 土地等级名称与官方 LandLevel.json 对齐（1..6）。 */
 const LAND_LEVEL_NAMES = ['普通土地', '红土地', '黑土地', '金土地', '紫晶土地', '蓝晶土地']
+
+/** 卡片底色跟随土地等级，顺序与 LAND_LEVEL_NAMES 一一对应。 */
+const LAND_LEVEL_CARD_CLASS = [
+  'border-stone-200 bg-stone-50 dark:border-stone-700 dark:bg-stone-900/40',
+  'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30',
+  'border-stone-300 bg-stone-200 dark:border-stone-600 dark:bg-stone-800/60',
+  'border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30',
+  'border-purple-200 bg-purple-50 dark:border-purple-900 dark:bg-purple-950/30',
+  'border-sky-200 bg-sky-50 dark:border-sky-900 dark:bg-sky-950/30',
+]
 
 const PROGRESS_GRADIENT = 'linear-gradient(90deg,#fb7185,#fb923c,#facc15,#4ade80,#38bdf8,#c084fc)'
 
@@ -99,6 +123,13 @@ function levelName(land: any) {
   return LAND_LEVEL_NAMES[level - 1] || `Lv.${level} 土地`
 }
 
+/** 未解锁的地块保留等级底色，只压暗，方便对照它以后是什么土地。 */
+function cardClass(land: any) {
+  const level = Math.max(1, Number(land?.level) || 1)
+  const base = LAND_LEVEL_CARD_CLASS[Math.min(LAND_LEVEL_CARD_CLASS.length, level) - 1]
+  return land.status === 'locked' ? `${base} opacity-60` : base
+}
+
 /** 变异效果由后端按 mutant_config_ids 解析，名称与 tag 都在 effect 里。 */
 function mutants(land: any) {
   return Array.isArray(land?.mutantEffects) ? land.mutantEffects : []
@@ -112,15 +143,6 @@ function mutantTitle(effect: any) {
 
 function isGrowing(land: any) {
   return String(land?.status || '') === 'growing'
-}
-
-/**
- * 协议里的 `stealable` 是作物本身的属性（这种作物能不能被偷），不是「现在可偷」。
- * 只有进入成熟状态后才有偷取含义，生长中显示会误导。
- */
-function stealableNow(land: any) {
-  const status = String(land?.status || '')
-  return !!land?.stealable && (status === 'harvestable' || status === 'stealable')
 }
 
 function seasonText(land: any) {
@@ -137,33 +159,33 @@ function seasonText(land: any) {
       暂无土地数据
     </div>
 
-    <div v-else class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <!-- 卡片宽度有上限并整体居中：窗口拉宽时不再把每张卡拉成长条；平铺模式铺满可用宽度 -->
+    <div v-else :class="GRID_CLASS[sizeKey]">
       <div
         v-for="land in rows"
         :key="land.id"
-        class="flex flex-col border rounded-xl p-2.5"
-        :class="land.status === 'locked'
-          ? 'border-gray-200 bg-white opacity-70 dark:border-gray-700 dark:bg-gray-800'
-          : 'border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800'"
+        class="flex flex-col border rounded-xl p-2.5 transition-shadow duration-150 hover:shadow-md hover:ring-1 hover:ring-black/5 dark:hover:ring-white/10"
+        :class="cardClass(land)"
       >
-        <!-- 顶部：地块编号 + 土地等级徽标 -->
+        <!-- 顶部：地块编号 + 当前生长阶段 -->
         <div class="flex items-start justify-between gap-1">
           <span class="flex items-center gap-1 text-xs text-gray-400 font-mono">
             <span class="i-carbon-grid text-[13px]" />
             {{ land.id }}
           </span>
-          <span class="flex-none border border-emerald-200 rounded bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
-            Lv.{{ Number(land.level) || 1 }}
+          <span class="flex-none rounded bg-black/5 px-1 py-0.5 text-[10px] text-gray-600 dark:bg-white/10 dark:text-gray-300">
+            {{ stageText(land) }}
           </span>
         </div>
 
         <!-- 作物图 -->
-        <div class="mt-1.5 h-12 flex items-center justify-center">
+        <div class="mt-1.5 flex items-center justify-center" :class="IMAGE_BOX_CLASS[sizeKey]">
           <img
             v-if="imageUrl(land)"
             :src="imageUrl(land)"
             alt=""
-            class="h-12 w-12 object-contain"
+            class="object-contain"
+            :class="IMAGE_CLASS[sizeKey]"
             loading="lazy"
             referrerpolicy="no-referrer"
           >
@@ -171,10 +193,7 @@ function seasonText(land: any) {
         </div>
 
         <!-- 名称 -->
-        <p
-          class="mt-1 flex items-center justify-center gap-1 text-sm text-gray-900 font-medium dark:text-gray-100"
-          :title="stageText(land)"
-        >
+        <p class="mt-1 flex items-center justify-center gap-1 text-gray-900 font-medium dark:text-gray-100" :class="NAME_CLASS[sizeKey]">
           <span class="truncate">{{ land.plantName || '空地' }}</span>
           <span
             v-if="Number(land.plantSize) > 1"
@@ -191,10 +210,10 @@ function seasonText(land: any) {
           <span class="font-mono">{{ Number(land.matureInSec) > 0 ? formatRemain(land.matureInSec) : '—' }}</span>
         </p>
 
-        <!-- 彩虹进度条：估算值，见 progressPercent -->
+        <!-- 彩虹进度条：估算值，见 progressPercent。底槽加描边，否则浅色渐变末端看不出进度边界 -->
         <div
           v-if="showProgress(land)"
-          class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700"
+          class="mt-1.5 h-2 w-full overflow-hidden border border-gray-300/80 rounded-full bg-gray-100 dark:border-gray-600 dark:bg-gray-700"
           :title="`生长进度约 ${progressPercent(land)}%（按剩余成熟时间估算）`"
         >
           <div
@@ -209,7 +228,7 @@ function seasonText(land: any) {
           <span class="text-gray-400">{{ seasonText(land) }}</span>
         </p>
 
-        <!-- 标签：需求 / 变异 / 状态 / 可偷 -->
+        <!-- 标签：需求 / 变异 / 状态（自家地块不显示偷取相关标签） -->
         <div class="mt-1.5 min-h-9 flex flex-wrap content-start items-start justify-center gap-1 text-[10px]">
           <span v-if="land.needWater" class="rounded-full bg-sky-50 px-1.5 py-0.5 text-sky-600 dark:bg-sky-950/40 dark:text-sky-300">需要浇水</span>
           <span v-if="land.needWeed" class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300">需要除草</span>
@@ -225,7 +244,6 @@ function seasonText(land: any) {
             class="rounded-full px-1.5 py-0.5"
             :class="statusClass(land)"
           >{{ statusLabel(land) }}</span>
-          <span v-if="stealableNow(land)" class="rounded-full bg-fuchsia-50 px-1.5 py-0.5 text-fuchsia-600 dark:bg-fuchsia-950/40 dark:text-fuchsia-300">可偷</span>
         </div>
       </div>
     </div>

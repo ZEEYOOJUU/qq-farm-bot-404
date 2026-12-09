@@ -141,6 +141,19 @@ function mutantTitle(effect: any) {
   return tag && tag !== '无' ? `${name} · ${tag}` : name
 }
 
+/**
+ * 后端 mutantEffects 只下发 `icon`（Cocos 资源名去掉路径），没有现成图片 URL，
+ * 与场景视图 LandCard 保持同一套拼接规则。
+ */
+function mutantIconUrl(effect: any) {
+  const icon = String(effect?.icon || '').trim()
+  if (!icon)
+    return ''
+  return icon === 'lightning'
+    ? '/activity/rain-poem/lightning-sense.png?v=2'
+    : `/game-config/seed_images_named/mutant/${icon}.png`
+}
+
 function isGrowing(land: any) {
   return String(land?.status || '') === 'growing'
 }
@@ -237,8 +250,18 @@ function seasonText(land: any) {
             v-for="effect in mutants(land)"
             :key="`${land.id}-${effect.id}`"
             :title="mutantTitle(effect)"
-            class="rounded-full bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300"
-          >{{ effect.name }}</span>
+            class="inline-flex items-center gap-0.5 rounded-full bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300"
+          >
+            <img
+              v-if="mutantIconUrl(effect)"
+              :src="mutantIconUrl(effect)"
+              alt=""
+              class="h-3 w-3 object-contain"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            >
+            {{ effect.name }}
+          </span>
           <span
             v-if="!isGrowing(land)"
             class="rounded-full px-1.5 py-0.5"

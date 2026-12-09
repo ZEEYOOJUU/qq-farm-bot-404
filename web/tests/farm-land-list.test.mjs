@@ -65,11 +65,14 @@ test('土地列表展示作物名称、图片、状态、阶段与剩余成熟',
   assert.match(list, /需要除草/)
   assert.match(list, /需要除虫/)
   assert.doesNotMatch(list, /缺水|缺草|缺虫/)
-  // 变异要跟着作物名一起展示，不能只剩纯文本名称；用文字标签而不是图片。
+  // 变异标签 = 小图标 + 名称；图标 URL 由 effect.icon 拼出，后端不下发 image。
   assert.match(list, /v-for="effect in mutants\(land\)"/)
   assert.match(list, /land\?\.mutantEffects/)
   assert.match(list, /\{\{ effect\.name \}\}/)
-  assert.doesNotMatch(list, /:src="effect\.image"/)
+  assert.match(list, /function mutantIconUrl/)
+  assert.match(list, /seed_images_named\/mutant\/\$\{icon\}\.png/)
+  assert.match(list, /v-if="mutantIconUrl\(effect\)"/)
+  assert.doesNotMatch(list, /effect\.image/)
   // 自家地块不显示「可偷」，成熟只标可收获。
   assert.doesNotMatch(list, /可偷/)
   assert.doesNotMatch(list, /stealableNow/)

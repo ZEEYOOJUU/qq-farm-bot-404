@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import FarmLandList from '@/components/FarmLandList.vue'
 import FarmScene from '@/components/FarmScene.vue'
 import InteractionItemsPanel from '@/components/InteractionItemsPanel.vue'
 import { useAccountStore } from '@/stores/account'
@@ -20,6 +21,15 @@ const { status, loading: statusLoading, realtimeConnected, currentStatusReady } 
 
 const operating = ref(false)
 const farmLoaded = ref(false)
+
+// 土地详情的两种展示方式：等距场景（原有方案）与紧凑列表。选择记在本地，下次进来自动沿用。
+const FARM_VIEW_STORAGE_KEY = 'farm_land_view'
+type FarmViewMode = 'scene' | 'list'
+const viewMode = ref<FarmViewMode>(localStorage.getItem(FARM_VIEW_STORAGE_KEY) === 'list' ? 'list' : 'scene')
+function toggleViewMode() {
+  viewMode.value = viewMode.value === 'scene' ? 'list' : 'scene'
+  localStorage.setItem(FARM_VIEW_STORAGE_KEY, viewMode.value)
+}
 const confirmVisible = ref(false)
 const farmViewport = ref<HTMLElement | null>(null)
 const farmStageWidth = ref<number | null>(null)
@@ -197,6 +207,12 @@ watch(currentAccountId, (newId, oldId) => {
   refresh()
 }, { immediate: true })
 
+// 列表视图下 farmViewport 为 null，切回场景时必须重新量一次，否则画布会沿用默认宽度溢出容器。
+watch(viewMode, (mode) => {
+  if (mode === 'scene')
+    nextTick(updateFarmStageSize)
+})
+
 watch(() => currentAccount.value?.running, () => {
   refresh()
 })
@@ -232,10 +248,22 @@ onUnmounted(() => {
     <div class="rounded-lg bg-white shadow dark:bg-gray-800">
       <!-- Header with Title and Actions -->
       <div class="flex flex-col items-stretch justify-between gap-3 border-b border-gray-100 p-4 sm:flex-row sm:items-center dark:border-gray-700">
-        <h3 class="flex items-center gap-2 text-lg font-bold">
-          <div class="i-carbon-grid text-xl" />
-          土地详情
-        </h3>
+        <div class="flex items-center justify-between gap-2 sm:justify-start sm:gap-3">
+          <h3 class="flex items-center gap-2 text-lg font-bold">
+            <div class="i-carbon-grid text-xl" />
+            土地详情
+          </h3>
+          <button
+            type="button"
+            class="flex flex-none items-center gap-1 border border-gray-200 rounded px-2 py-1 text-xs text-gray-600 transition dark:border-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700"
+            :aria-pressed="viewMode === 'list'"
+            :title="viewMode === 'scene' ? '切换为列表视图' : '切换为场景视图'"
+            @click="toggleViewMode"
+          >
+            <div :class="viewMode === 'scene' ? 'i-carbon-list' : 'i-carbon-grid'" />
+            <span>{{ viewMode === 'scene' ? '列表' : '场景' }}</span>
+          </button>
+        </div>
         <div class="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
           <button
             v-for="op in operations"
@@ -337,7 +365,7 @@ onUnmounted(() => {
         </div>
 
         <div v-else>
-          <div ref="farmViewport">
+          <div v-if="viewMode === 'scene'" ref="farmViewport">
             <FarmScene
               :lands="lands"
               :weather="weather"
@@ -345,6 +373,7 @@ onUnmounted(() => {
               @fertilize="handleLandFertilize"
             />
           </div>
+          <FarmLandList v-else :lands="lands" />
         </div>
       </div>
     </div>

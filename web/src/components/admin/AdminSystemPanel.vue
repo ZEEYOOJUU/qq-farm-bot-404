@@ -92,7 +92,7 @@ const localSystemConfig = defineModel<SystemConfig>('localSystemConfig', { requi
             v-model="localSystemConfig.clientVersion"
             label="客户端版本"
             type="text"
-            placeholder="1.13.0.5_20260723"
+            placeholder="留空则使用默认版本"
             class="col-span-2"
           />
           <div class="flex flex-col gap-1.5">

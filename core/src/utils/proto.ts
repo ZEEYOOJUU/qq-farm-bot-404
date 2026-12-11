@@ -63,6 +63,7 @@ async function loadProto(): Promise<void> {
         getResourcePath('proto', 'giftcode.proto'),
         getResourcePath('proto', 'closefriendpb.proto'),
         getResourcePath('proto', 'iaapb.proto'),
+        getResourcePath('proto', 'travelpb.proto'),
     ], { keepCase: true });
 
     // 网关
@@ -436,6 +437,27 @@ async function loadProto(): Promise<void> {
     types.CoreItem = root.lookupType('corepb.Item');
     types.GiftCodeRedeemRequest = root.lookupType('gamepb.giftcode.RedeemGiftCodeRequest');
     types.GiftCodeRedeemReply = root.lookupType('gamepb.giftcode.RedeemGiftCodeReply');
+
+    // 川蜀纪行（宠物旅行）：字段号来自 2026-12-11 抓包，见 docs/travel-protocols.md。
+    for (const name of [
+        'TravelData',
+        'GetTravelInfoReply',
+        'GetTravelRedDotReply',
+        'ClaimInitialItemReply',
+        'GetMapRequest',
+        'GetMapReply',
+        'GetDiariesRequest',
+        'GetDiariesReply',
+        'ListSentInvitesReply',
+        'ListReceivedInvitesReply',
+        'PlaceItemRequest',
+        'PlaceItemReply',
+        'SendInviteRequest',
+        'SendInviteReply',
+        'GrowthFundOperateRequest',
+    ]) {
+        types[`Travel${name}`] = root.lookupType(`gamepb.travelpb.${name}`);
+    }
 
     // 密友（CloseFriendService）：关系、申请、候选、互助记录、每周额度与写操作。
     types.FarmSocialEvent = root.lookupType('gamepb.plantpb.FarmSocialEvent');

@@ -1,6 +1,6 @@
 export {};
 
-type ActivityDetailTarget = 'travel' | 'constellation' | 'shop' | 'solar' | 'qixi' | 'qingmei' | 'charity' | 'weather' | 'pet' | 'wish' | 'happy' | 'milk' | 'muge' | 'yishuhuanfu';
+type ActivityDetailTarget = 'travel' | 'constellation' | 'shop' | 'solar' | 'qixi' | 'qingmei' | 'charity' | 'weather' | 'pet' | 'wish' | 'happy' | 'milk' | 'muge' | 'yishuhuanfu' | 'chuanshu';
 
 interface ActivityGameplayContext {
     season?: any;
@@ -41,6 +41,12 @@ const GAMEPLAY_ADAPTERS: readonly ActivityGameplayAdapter[] = [
         detailTarget: 'pet',
         priority: 5,
         activityIds: () => ['2026090100', '2026090101', '2026090102', '2026090103'],
+    },
+    {
+        gameplayKey: 'chuanshu',
+        detailTarget: 'chuanshu',
+        priority: 95,
+        activityIds: () => ['2026122500', '2026122501'],
     },
     {
         gameplayKey: 'stellar',

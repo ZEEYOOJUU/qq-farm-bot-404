@@ -17,6 +17,7 @@ const weatherActivityService = require('./weather-activity');
 const { createStellarActivityService } = require('./activity-center/stellar');
 const { createCharityActivityService } = require('./activity-center/charity');
 const { createQixiActivityService } = require('./activity-center/qixi');
+const { createTravelService } = require('./activity-center/travel');
 const { createQingMeiActivityService } = require('./activity-center/qingmei');
 const { createPetDiaryService } = require('./activity-center/pet-diary');
 const { createYishuHuanfuActivityService } = require('./activity-center/yishuhuanfu');
@@ -296,6 +297,19 @@ const {
     businessError,
     positiveDecimal,
     activityWindowIsActive,
+    serializeMutation,
+});
+
+const travelService = createTravelService({
+    types,
+    sendMsgAsync,
+    getBag,
+    getBagItems,
+    getServerTimeSec,
+    int64String,
+    int64Number,
+    itemDto,
+    businessError,
     serializeMutation,
 });
 
@@ -634,5 +648,10 @@ module.exports = {
     shareYishuHuanfuShop: yishuHuanfuService.shareYishuHuanfuShop,
     importYishuHuanfuShareKey: yishuHuanfuService.importYishuHuanfuShareKey,
     forgetYishuHuanfuShareKey: yishuHuanfuService.forgetYishuHuanfuShareKey,
+    // 川蜀纪行（宠物旅行）P1 只读；写操作等前端接完再开放。
+    getTravelActivity: travelService.getTravelActivity,
+    getTravelMap: travelService.getTravelMap,
+    getTravelDiaries: travelService.getTravelDiaries,
+    getTravelPass: travelService.getTravelPass,
 };
 

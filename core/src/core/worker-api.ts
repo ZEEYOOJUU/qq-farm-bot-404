@@ -275,6 +275,18 @@ export class WorkerApiDispatcher {
                 case 'getCurrentCharityRedFlowerActivity':
                     result = await require('../services/activity-center').getCurrentCharityRedFlowerActivity();
                     break;
+                case 'getTravelActivity':
+                    result = await require('../services/activity-center').getTravelActivity();
+                    break;
+                case 'getTravelMap':
+                    result = await require('../services/activity-center').getTravelMap();
+                    break;
+                case 'getTravelDiaries':
+                    result = await require('../services/activity-center').getTravelDiaries();
+                    break;
+                case 'getTravelPass':
+                    result = await require('../services/activity-center').getTravelPass();
+                    break;
                 case 'getPetDiary':
                     result = await require('../services/activity-center').getPetDiary();
                     break;

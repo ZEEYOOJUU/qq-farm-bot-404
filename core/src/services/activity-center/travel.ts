@@ -531,7 +531,16 @@ function createTravelService(deps: any) {
             diaries: (catalog.letters || []).map((letter: any) => ({
                 id: str(letter.letter_id),
                 content: String(letter.content || ''),
-                rewards: String(letter.rewards || ''),
+                // 配置里是 "1005:50" 这种 id:数量串，直接展示会出现裸 ID，这里换成物品名。
+                rewards: String(letter.rewards || '')
+                    .split(';')
+                    .filter(Boolean)
+                    .map((part: string) => {
+                        const [itemId, count] = part.split(':');
+                        const name = String(catalog.item_names?.[String(itemId)] || '').trim();
+                        return `${name || `物品${itemId}`}×${count}`;
+                    })
+                    .join('、'),
             })),
             invites: {
                 ...invites,

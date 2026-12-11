@@ -107,7 +107,7 @@ watch(() => accounts.currentAccountId, () => {
           </span>
         </div>
 
-        <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+        <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/40">
             <div class="text-xs text-gray-500">游历等级</div>
             <div class="mt-1 text-sm text-gray-900 font-medium dark:text-white">
@@ -120,19 +120,19 @@ watch(() => accounts.currentAccountId, () => {
           </div>
           <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/40">
             <div class="text-xs text-gray-500">伙伴</div>
-            <div class="mt-1 truncate text-sm text-gray-900 font-medium dark:text-white">
+            <div class="mt-1 min-w-0 truncate text-sm text-gray-900 font-medium dark:text-white">
               {{ trip?.dogName || '未出发' }}
             </div>
           </div>
           <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/40">
             <div class="text-xs text-gray-500">食物</div>
-            <div class="mt-1 truncate text-sm text-gray-900 font-medium dark:text-white">
+            <div class="mt-1 min-w-0 truncate text-sm text-gray-900 font-medium dark:text-white">
               {{ trip?.food?.name || '-' }}
             </div>
           </div>
           <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/40">
             <div class="text-xs text-gray-500">玩具</div>
-            <div class="mt-1 truncate text-sm text-gray-900 font-medium dark:text-white">
+            <div class="mt-1 min-w-0 truncate text-sm text-gray-900 font-medium dark:text-white">
               {{ trip?.toy?.name || '-' }}
             </div>
           </div>

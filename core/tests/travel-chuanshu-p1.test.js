@@ -72,3 +72,9 @@ test('协议清单文档保留实测方法表', () => {
     assert.match(doc, /PlaceItem/);
     assert.match(doc, /SendInvite/);
 });
+
+test('日记奖励把 id:数量 转成物品名', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'core/src/services/activity-center/travel.ts'), 'utf8');
+    assert.match(source, /item_names/);
+    assert.match(source, /物品\$\{itemId\}/);
+});

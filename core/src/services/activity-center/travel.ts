@@ -22,6 +22,7 @@ export {};
 const ACTIVITY_ID = '2026122501';
 const ACTIVITY_GROUP_ID = '2026122500';
 const TRAVEL_SERVICE = 'gamepb.travelpb.TravelService';
+const DOG_SERVICE = 'gamepb.dogpb.DogService';
 
 /** 活动窗口：抓包实测 begin=1796954400 / end=1799510399，与界面文案 2026-12-11 ~ 2027-01-09 一致。 */
 const ACTIVITY_BEGIN = 1796954400;
@@ -41,11 +42,35 @@ const INVITE_ACTIONS = {
     refuse: 'RefuseInvite',
 };
 
+/**
+ * 好友状态位（ListSentInvites 的 entry.field 5）。
+ *
+ * 2026-12-11 实测：1=可邀请 / 3=好友旅行中 / 4=疲劳中 / 6=已同行。
+ * 其中 4 是 16:10 那份「疲劳中.har」里抓到的：同一个好友（风筝有风 1006806548）
+ * 在前一次调用里还是 1，收回宠物后变成 4，界面按钮同步变成灰色「疲劳中」，
+ * 其余字段（f14/f19/f25/f26）完全没变，所以 4 就是疲劳状态而不是别的语义。
+ *
+ * 客户端没有「状态码 → 文案」的静态配置表（TravelBase 只有 invite_minutes=60 与
+ * explore_reduce_cap=2000，TravelCity/TravelDog 等表里也没有 friend state 枚举），
+ * 文案是客户端硬编码的，这里按实测值同样硬编码。
+ */
+const FRIEND_STATE = {
+    INVITABLE: 1,   // 可邀请
+    TRAVELING: 3,   // 好友自己在旅行中，按钮置灰并显示已旅行时长
+    FATIGUED: 4,    // 好友的宠物疲劳中，暂不可邀请
+    COMPANION: 6,   // 已经结伴同行，不能重复邀请
+};
+
+/** 出发后 60 分钟内可邀请同游：配置 TravelBase.invite_minutes=60，界面从 59:48 开始倒数。 */
+const INVITE_WINDOW_SEC = 3600;
+
 const cardById: Map<string, any> = new Map((catalog.cards || []).map((card: any) => [String(card.id), card]));
 const cityById: Map<string, any> = new Map((catalog.cities || []).map((city: any) => [String(city.city_id), city]));
 const foodById: Map<string, any> = new Map((catalog.foods || []).map((food: any) => [String(food.food_id), food]));
 const toyById: Map<string, any> = new Map((catalog.toys || []).map((toy: any) => [String(toy.toy_id), toy]));
 const dogById: Map<string, any> = new Map((catalog.dogs || []).map((dog: any) => [String(dog.dog_id), dog]));
+const skillById: Map<string, any> = new Map((catalog.skills || []).map((skill: any) => [String(skill.skill_id), skill]));
+const levelRows: any[] = (catalog.levels || []).slice().sort((a: any, b: any) => Number(a.level) - Number(b.level));
 
 /** 卡片归属城市：同一张卡可能被多个城市共用，这里只取第一个，用于展示。 */
 const cardCityName: Map<string, string> = new Map();
@@ -104,16 +129,54 @@ function createTravelService(deps: any) {
         return reply && reply.data ? reply.data : reply;
     }
 
-    /** 背包里的卡片集合：明信片没有单独的已收录接口，用背包数量判定。 */
-    async function ownedCardIds(): Promise<Set<string>> {
+    /** 读一次背包：明信片、文创藏品、卡牌碎片都要用，避免同一个接口打三次。 */
+    async function readBagItems(): Promise<any[]> {
         try {
             const bag = await getBag();
-            const items = getBagItems(bag) || [];
-            return new Set(items
-                .filter((item: any) => cardById.has(str(item?.id)))
-                .map((item: any) => str(item.id)));
+            return getBagItems(bag) || [];
         } catch {
-            return new Set();
+            return [];
+        }
+    }
+
+    /** 背包里的卡片集合：明信片没有单独的已收录接口，用背包数量判定。 */
+    function ownedCardIds(items: any[]): Set<string> {
+        return new Set(items
+            .filter((item: any) => cardById.has(str(item?.id)))
+            .map((item: any) => str(item.id)));
+    }
+
+    /** 背包里每个道具的持有数量（id → count）。 */
+    function countById(items: any[]): Map<string, number> {
+        const map = new Map<string, number>();
+        for (const item of items) {
+            const id = str(item?.id);
+            if (!id || id === '0') continue;
+            map.set(id, (map.get(id) || 0) + (num(item?.count) || 0));
+        }
+        return map;
+    }
+
+    /**
+     * 当前在农场守护的宠物犬 id。
+     *
+     * 旅行协议本身不带守护位，只有 DogService.GetDogInfo 的 current_dog_id 有。
+     * 守护中的狗不能出游（游戏里点它会弹「守护中」），所以额外读一次 DogInfo；
+     * 读失败就当作「没有守护宠物」，不阻塞旅行主流程。
+     */
+    async function readGuardDogId(): Promise<string> {
+        try {
+            const type = types.GetDogInfoRequest;
+            if (!type) return '';
+            const request = type.encode(type.fromObject({})).finish();
+            const { body, meta } = await sendMsgAsync(DOG_SERVICE, 'GetDogInfo', Buffer.from(request));
+            if (Number(meta?.error_code ?? 0) !== 0) return '';
+            const reply = types.GetDogInfoReply.decode(body);
+            const raw = reply?.current_dog_id;
+            const id = raw == null ? '' : String(str(raw));
+            return id === '0' ? '' : id;
+        } catch {
+            return '';
         }
     }
 
@@ -127,15 +190,25 @@ function createTravelService(deps: any) {
             rarityColor: String(card?.rarity_color || ''),
             city: cardCityName.get(id) || '',
             owned: owned.has(id),
-            image: '',
+            // 卡图来自 extraRes 的 petTravelCards/img_petTravelCard_<n>（n = ItemInfo type37 下标），
+            // 前端按 /activity-assets/chuanshu/petTravelCards/<image>.png 取图。
+            image: String(card?.image || ''),
         };
     }
 
     function tripDto(data: any) {
         const trip = data?.trip || {};
-        const current = trip.current || {};
         const placement = data?.placement || {};
-        const dogId = str(current.dog_id) || str(trip.previous?.dog_id) || DEFAULT_DOG_ID;
+        // field 2 = 每只狗的状态（0 空闲 / 2 旅行中），field 1 = 已解锁的狗
+        const states = trip.dog_states || [];
+        const traveling = states.find((slot: any) => num(slot.state) === 2);
+        const owned = (trip.owned_dogs || []).map((slot: any) => str(slot.dog_id)).filter(Boolean);
+        // str(undefined) 是 '0'（真值），不能直接 ||，这里统一过滤掉占位 0
+        const pickDog = (value: any) => {
+            const text = str(value);
+            return text === '0' ? '' : text;
+        };
+        const dogId = pickDog(traveling?.dog_id) || pickDog(owned[owned.length - 1]) || DEFAULT_DOG_ID;
         const status = num(data?.status) || 0;
         // PlaceItem 回包只给 field 3/4（出发时刻），权威的 5/6（begin/end）要等下一条 GetTravelInfo。
         // 注意 int64String(缺失) 是字符串 '0'，不能用 || 做回退。
@@ -162,24 +235,55 @@ function createTravelService(deps: any) {
         };
     }
 
+    /**
+     * 宠物犬显示名。
+     *
+     * 以前给的是「宠物犬 90002（速度 100）」，界面上一眼看不出是哪只狗在旅行；
+     * 配置表 TravelPetDog 里有 name（田园犬/牧羊犬/斑点狗/柯基/护主犬/比熊犬），
+     * 直接用真实名字，速度换算成百分比后由前端在卡片上显示「旅行加快 +X%」。
+     */
     function dogName(dogId: string) {
         const dog = dogById.get(String(dogId));
-        return dog ? `宠物犬 ${dogId}（速度 ${dog.speed}）` : `宠物犬 ${dogId}`;
+        const name = String(dog?.name || '').trim();
+        if (name)
+            return name;
+        return dog ? `宠物犬 ${dogId}` : `宠物犬 ${dogId}`;
     }
 
     function foodDto(food: any, data: any) {
         const id = str(food.food_id);
         const entry = (data?.foods || []).find((row: any) => str(row.food_id) === id);
         const remaining = (data?.remaining || []).find((row: any) => str(row.id) === id);
+        const owned = remaining ? num(remaining.count) : 0;
+        const shop = food.shop || null;
+        // TravelFoodEntry.field 8 = {field_1:4, field_2:旅行等级档位}，实测 1/6/11/16/21；
+        // field 14 = {title:"最低等级", value:"30"}（value 是字符串），field 3 = 10000/20 交替，即标价。
+        const tier = entry?.tier || {};
+        const condition = entry?.condition || {};
+        const price = Number(str(entry?.field_3) || 0);
         return {
-            ...itemDto({ id: food.food_id, count: remaining ? remaining.count : 0 }),
+            ...itemDto({ id: food.food_id, count: owned }),
+            name: String(food.name || ''),
+            image: String(food.icon || ''),
+            rarity: Number(food.rarity) || 0,
+            rarityColor: String(food.rarity_color || ''),
+            desc: String(food.desc || ''),
             level: Number(food.level) || 1,
             placeMax: Number(food.place_max) || 1,
+            // 单份基础时长；出发时按份数线性叠加（实测 2 份宠物香肠 = 8 小时）
             travelMinutes: Number(food.food_traveltime_min) || 0,
             tag: String(food.food_tag || ''),
             effects: String(food.effects || ''),
             unlocked: entry ? num(entry.unlocked) === 1 : false,
-            owned: remaining ? num(remaining.count) : 0,
+            owned,
+            /** 解锁所需旅行等级（服务端档位字段，取不到时用配置里的段位值） */
+            unlockLevel: Number(str(tier.field_2) || 0) || Number(food.level) || 1,
+            unlockTitle: String(condition.title || ''),
+            unlockValue: String(condition.value || ''),
+            /** 单份售价：0 表示不需购买（服务端标价 10000 金币 / 20 钻石） */
+            price,
+            currency: String(shop?.currency || ''),
+            shop,
         };
     }
 
@@ -204,6 +308,7 @@ function createTravelService(deps: any) {
             hidden: !!city.is_lock_hide,
             discovered: cards.some(card => card.owned),
             cards,
+            image: String(city.icon || ''),
             position: city.city_pos || { x: 0, y: 0 },
         };
     }
@@ -211,14 +316,45 @@ function createTravelService(deps: any) {
     function inviteDto(row: any) {
         const friend = row?.friend || {};
         const uid = str(friend.uid);
+        const state = num(row?.state) || 0;
+        const beginTime = Number(str(row?.begin_time) || 0);
+        const endTime = Number(str(row?.end_time) || 0);
+        const now = getServerTimeSec();
         return {
             uid,
             nickname: String(friend.nickname || ''),
             avatar: String(friend.avatar || ''),
             level: num(friend.level) || 0,
-            state: num(row?.state) || 0,
+            state,
+            beginTime,
+            endTime,
+            // 界面「旅行中 2时44分」显示的是已经过去的时长，不是剩余时间：
+            // 实测两条好友分别为 now-begin 的 164/155 分钟，与截图 2时44分 / 2时35分完全一致。
+            elapsedSec: state === FRIEND_STATE.TRAVELING && beginTime > 0 ? Math.max(0, now - beginTime) : 0,
+            remainingSec: state === FRIEND_STATE.TRAVELING && endTime > 0 ? Math.max(0, endTime - now) : 0,
             invitedAt: Number(str(friend.invited_at) || 0),
             gifts: (friend.gifts || []).map(itemDto),
+        };
+    }
+
+    /** 收到的邀请是扁平结构：没有 friend 子消息，也没有等级字段。 */
+    function receivedDto(row: any): any {
+        const now = getServerTimeSec();
+        return {
+            uid: str(row?.uid),
+            nickname: String(row?.nickname || ''),
+            avatar: String(row?.avatar || ''),
+            level: 0,
+            state: num(row?.state) || 0,
+            durationSec: num(row?.duration_sec) || 0,
+            durationMin: num(row?.duration_min) || 0,
+            inviteCode: String(row?.invite_code || ''),
+            beginTime: 0,
+            endTime: 0,
+            elapsedSec: 0,
+            remainingSec: 0,
+            invitedAt: now,
+            gifts: [],
         };
     }
 
@@ -234,16 +370,53 @@ function createTravelService(deps: any) {
             rpc('ListSentInvites', 'TravelListSentInvitesReply', 'TravelListSentInvitesReply'),
             rpc('ListReceivedInvites', 'TravelListReceivedInvitesReply', 'TravelListReceivedInvitesReply'),
         ]);
-        const unpack = (result: any) => (result.status === 'fulfilled'
-            ? (result.value?.invites || []).map(inviteDto)
-            : []);
-        return { sent: unpack(sent), received: unpack(received) };
+        // 注意两份回包结构不同：sent 是 {friend, state, begin, end}，received 是扁平字段。
+        const sentList = sent.status === 'fulfilled' ? (sent.value?.invites || []).map(inviteDto) : [];
+        const receivedList = received.status === 'fulfilled' ? (received.value?.invites || []).map(receivedDto) : [];
+        // 可邀请的排前面，已同行次之，好友旅行中的垫底（与客户端列表顺序一致）
+        const rank: Record<number, number> = {
+            [FRIEND_STATE.INVITABLE]: 0,
+            [FRIEND_STATE.COMPANION]: 1,
+            [FRIEND_STATE.TRAVELING]: 2,
+            [FRIEND_STATE.FATIGUED]: 3,
+        };
+        sentList.sort((a: any, b: any) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9));
+        return { sent: sentList, received: receivedList };
     }
 
     async function getTravelActivity() {
-        const [data, owned] = await Promise.all([readInfo(), ownedCardIds()]);
+        const [data, bagItems, guardDogId] = await Promise.all([readInfo(), readBagItems(), readGuardDogId()]);
+        const owned = ownedCardIds(bagItems);
+        const counts = countById(bagItems);
         const invites = await readInvites();
         const now = getServerTimeSec();
+        const trip = tripDto(data);
+        // 已解锁的宠物犬与各自状态：协议只在 trip 里下发这两份列表
+        const ownedDogIds = new Set((data?.trip?.owned_dogs || []).map((slot: any) => str(slot.dog_id)));
+        const dogStateMap = new Map((data?.trip?.dog_states || []).map((slot: any) => [str(slot.dog_id), num(slot.state)]));
+        /**
+         * 同行好友：TravelData.field 11 是 repeated {uid,nickname,avatar,flag}
+         * （2026-12-11「信.har」实测 {1:1224669173, 2:"非仙", 3:头像, 4:1}），人数 = 列表长度。
+         * 服务端不发名单的旧场景，再从 ListSentInvites 的 state=6 行兜底。
+         */
+        const wireCompanions = (data?.companions || [])
+            .map((row: any) => ({
+                uid: str(row.uid),
+                nickname: String(row.nickname || ''),
+                avatar: String(row.avatar || ''),
+            }))
+            .filter((row: any) => row.uid && row.uid !== '0');
+        const sentCompanions = (invites.sent || [])
+            .filter((row: any) => Number(row.state) === FRIEND_STATE.COMPANION)
+            .map((row: any) => ({ uid: row.uid, nickname: row.nickname, avatar: row.avatar }));
+        const companions = wireCompanions.length ? wireCompanions : sentCompanions;
+        const companionCount = companions.length;
+        // 宠物游历等级：basic.field 1 = 等级、field 2 = 当前等级内的经验（结算 259 经验后 1→2、余 59）。
+        const level = Math.max(1, num(data?.basic?.level) || 1);
+        const exp = Math.max(0, num(data?.basic?.exp) || 0);
+        const nextLevel = levelRows.find((row: any) => Number(row.level) === level);
+        const nextLevelExp = nextLevel ? Number(nextLevel.exp) || 0 : 0;
+        const inviteDeadline = trip.beginTime > 0 ? trip.beginTime + INVITE_WINDOW_SEC : 0;
         return {
             activityId: ACTIVITY_ID,
             groupId: ACTIVITY_GROUP_ID,
@@ -252,26 +425,125 @@ function createTravelService(deps: any) {
             beginTime: ACTIVITY_BEGIN,
             endTime: ACTIVITY_END,
             active: now >= ACTIVITY_BEGIN && now <= ACTIVITY_END,
-            trip: tripDto(data),
+            trip,
+            /** 宠物游历等级与经验（basic.field 1/2）；等级决定食物解锁段位 */
+            level,
+            exp,
+            nextLevelExp,
+            /** 等级解锁的宠物特长（levels[].unlock_skill_ids） */
+            levelSkills: (nextLevel?.unlock_skill_ids == null
+                ? []
+                : String(nextLevel.unlock_skill_ids).split(';').filter(Boolean))
+                .map((id: string) => ({
+                    id,
+                    name: String(skillById.get(id)?.name || id),
+                    desc: String(skillById.get(id)?.desc || ''),
+                })),
+            /** 当前守护中的宠物犬 id；非空时对应狗卡片要显示「守护中」并提供收回 */
+            guardDogId,
             dogs: (catalog.dogs || []).map((dog: any) => ({
                 id: str(dog.dog_id),
+                name: String(dog.name || ''),
                 speed: Number(dog.speed) || 0,
                 skills: String(dog.skill_ids || '').split(';').filter(Boolean),
+                /** 技能 id → 名称/说明（900 长见识 / 901 导航仪 / 9002101 不白来 / 9003101 伴手礼） */
+                skillList: String(dog.skill_ids || '').split(';').filter(Boolean).map((id: string) => ({
+                    id,
+                    name: String(skillById.get(id)?.name || id),
+                    desc: String(skillById.get(id)?.desc || ''),
+                })),
+                skillDesc: String(dog.skill_desc || ''),
+                /** 界面「旅行加快 +1% / +2% / +5%」= speed / 100 */
+                speedBonus: Math.round((Number(dog.speed) || 0) / 100 * 10) / 10,
+                image: String(dog.icon || ''),
+                // 协议只在 trip.field 1 下发「已拥有的宠物犬」，不在列表里的就是没解锁
+                unlocked: ownedDogIds.has(str(dog.dog_id)),
+                /**
+                 * trip.field 2 的每只狗状态，2026-12-11 三个时点实测：
+                 * 0 空闲 / 2 旅行中 / 3 已归家待领取（结算后立刻回到 0）。
+                 * 4 未在自家宠物上出现过，按好友侧枚举（4=疲劳中）同义处理，仅作展示。
+                 */
+                state: dogStateMap.get(str(dog.dog_id)) ?? 0,
+                busy: (dogStateMap.get(str(dog.dog_id)) ?? 0) === 2,
+                pendingClaim: (dogStateMap.get(str(dog.dog_id)) ?? 0) === 3,
+                fatigued: (dogStateMap.get(str(dog.dog_id)) ?? 0) === 4,
+                /** 正在农场守护：必须先收回才能出游（DogService.WithdrawDog） */
+                guarding: guardDogId === str(dog.dog_id),
+                shop: dog.shop || null,
             })),
             foods: (catalog.foods || []).map((food: any) => foodDto(food, data)),
             toys: (catalog.toys || []).map((toy: any) => ({
                 ...itemDto({ id: toy.toy_id, count: 1 }),
+                name: String(toy.name || ''),
+                image: String(toy.icon || ''),
+                rarity: Number(toy.rarity) || 0,
                 type: String(toy.toy_type || ''),
                 desc: String(toy.desc || ''),
             })),
             cities: (catalog.cities || []).map((city: any) => cityDto(city, owned)),
             collection: collectionDto(data, owned),
+            /**
+             * 宠物寄回来的信（TravelData.field 9）。抓包一例：
+             * {state:1, letter_id:5, created_at, rewards:[1005×20], dog_id:90003, begin_time}
+             */
+            letters: (data?.letters || []).map((letter: any) => {
+                const dogId = str(letter.dog_id);
+                return {
+                    state: num(letter.state) || 0,
+                    letterId: str(letter.letter_id),
+                    createdAt: Number(str(letter.created_at) || 0),
+                    beginTime: Number(str(letter.begin_time) || 0),
+                    dogId,
+                    dogName: dogName(dogId),
+                    rewards: (letter.rewards || []).map((item: any) => ({
+                        id: str(item.id),
+                        count: num(item.count),
+                        name: String(catalog.item_names?.[str(item.id)] || ''),
+                    })),
+                };
+            }),
+            /** 文创藏品（旅行纪念第二个 tab「蜀不胜数」，ItemInfo type35 组 6） */
+            collections: (catalog.collections || []).map((row: any) => {
+                const id = str(row.id);
+                const held = counts.get(id) || 0;
+                return {
+                    id,
+                    name: String(row.name || ''),
+                    desc: String(row.desc || ''),
+                    effectDesc: String(row.effect_desc || ''),
+                    rarity: Number(row.rarity) || 0,
+                    rarityColor: String(row.rarity_color || ''),
+                    series: String(row.series || ''),
+                    // 素材在 extraRes 的 collectIcon/ 下，前端按前缀找目录
+                    image: String(row.icon || ''),
+                    owned: held > 0,
+                    count: held,
+                };
+            }),
+            /** 卡牌碎片·川蜀（ItemInfo 1010）：明信片册顶部的持有数 */
+            cardChip: {
+                id: str(catalog.card_chip?.id || '1010'),
+                name: String(catalog.card_chip?.name || '卡牌碎片·川蜀'),
+                desc: String(catalog.card_chip?.desc || ''),
+                image: String(catalog.card_chip?.icon || ''),
+                count: counts.get(str(catalog.card_chip?.id || '1010')) || 0,
+            },
             diaries: (catalog.letters || []).map((letter: any) => ({
                 id: str(letter.letter_id),
                 content: String(letter.content || ''),
                 rewards: String(letter.rewards || ''),
             })),
-            invites: { ...invites, inviteCode: String(data?.invite_code || '') },
+            invites: {
+                ...invites,
+                /** 正在同游的好友（TravelData.field 11，兜底用 ListSentInvites state=6） */
+                companions,
+                inviteCode: String(data?.invite_code || ''),
+                companionCount,
+                alreadyCompanion: companionCount > 0,
+                inviteWindowSec: INVITE_WINDOW_SEC,
+                inviteDeadline,
+                inviteOpen: trip.status === 1 && inviteDeadline > now,
+            },
             capabilities: {
                 place: true,
                 claimInitial: true,
@@ -300,14 +572,25 @@ function createTravelService(deps: any) {
 
     async function placeItem(input: any) {
         const picking = normalizePlaceInput(input);
+        // 守护中的狗不能出游：界面会先调 WithdrawDog 收回（DogService），
+        // 这里不再额外读一次 DogInfo，避免每次出发多一发 RPC。
+        // 同游出发：field 4/5/6 分别是邀请人 uid、标志位 1、邀请码（2026-12-11 实测 68B 报文）。
+        // 注意 str(undefined) 会给出 '0'，这里必须显式判空，否则单人出发会被当成 uid 非法。
+        const rawCompanion = input?.companionUid == null ? '' : String(input.companionUid).trim();
+        const companionUid = rawCompanion === '0' ? '' : rawCompanion;
+        const inviteCode = companionUid ? String(input?.inviteCode || '') : '';
+        if (companionUid && !/^[1-9]\d{4,19}$/.test(companionUid))
+            fail('同游好友 uid 无效', 'TRAVEL_INPUT_INVALID');
+        if (companionUid && !inviteCode)
+            fail('同游出发缺少邀请码', 'TRAVEL_INPUT_INVALID');
         return serializeMutation(async () => {
             const reply = await rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
                 food: { id: picking.foodId, count: picking.foodCount },
                 toy: { id: picking.toyId, count: picking.toyCount },
                 dog_id: picking.dogId,
-                field_4: 0,
-                field_5: 0,
-                field_6: '',
+                companion_uid: companionUid || 0,
+                companion_flag: companionUid ? 1 : 0,
+                invite_code: companionUid ? inviteCode : '',
             });
             const data = plainReply(reply);
             if (num(data?.status) !== 1) fail('出发未被服务端接受，请刷新后重试', 'TRAVEL_REJECTED');
@@ -348,10 +631,87 @@ function createTravelService(deps: any) {
         });
     }
 
+    /**
+     * 收回守护中的宠物犬。
+     *
+     * 抓包（2026-12-11 三份 HAR 一致）：DogService.WithdrawDog 请求体为空，
+     * 回包 4 字节 `08 ...` = {dog_id: 90031}，即刚收回的那只。
+     * 收回后 current_dog_id 消失，宠物才能进入旅行。
+     */
+    async function withdrawGuardDog() {
+        return serializeMutation(async () => {
+            const type = types.WithdrawDogRequest;
+            if (!type) fail('协议类型缺失: WithdrawDogRequest', 'TRAVEL_PROTO_MISSING');
+            const request = type.encode(type.fromObject({})).finish();
+            const { body, meta } = await sendMsgAsync(DOG_SERVICE, 'WithdrawDog', Buffer.from(request));
+            const errorCode = Number(meta?.error_code ?? 0);
+            if (errorCode !== 0) {
+                const detail = String(meta?.error_message || '');
+                fail(`收回宠物被拒绝（code=${errorCode}${detail ? ` ${detail}` : ''}）`, 'TRAVEL_REJECTED');
+            }
+            const reply = types.WithdrawDogReply ? types.WithdrawDogReply.decode(body) : {};
+            const raw = reply?.dog_id;
+            const withdrawn = raw == null ? '' : String(str(raw));
+            return { ok: true, dogId: withdrawn === '0' ? '' : withdrawn, guardDogId: '' };
+        });
+    }
+
+    /**
+     * 启用守护（看护）。
+     *
+     * 抓包「看护和收回.har」2026-12-11：DogService.DeployDog
+     *   请求 `08 af bf 05` = {dog_id: 90031}（bodyLen 4）
+     *   回包 `08 af bf 05` = {dog_id: 90031}，与请求同值。
+     * 守护与旅行只对「同一只狗」互斥：另一只狗在旅行时仍然可以启用这只狗看护，
+     * 所以这里不检查 trip 状态，只校验狗存在。
+     */
+    async function deployGuardDog(dogIdInput: unknown) {
+        const dogId = str(dogIdInput);
+        if (!dogId || dogId === '0')
+            fail('宠物犬 id 无效', 'TRAVEL_INPUT_INVALID');
+        if (!dogById.has(dogId))
+            fail('宠物犬不存在', 'TRAVEL_INPUT_INVALID');
+        return serializeMutation(async () => {
+            const type = types.DeployDogRequest;
+            if (!type)
+                fail('协议类型缺失: DeployDogRequest', 'TRAVEL_PROTO_MISSING');
+            const request = type.encode(type.fromObject({ dog_id: Number(dogId) })).finish();
+            const { body, meta } = await sendMsgAsync(DOG_SERVICE, 'DeployDog', Buffer.from(request));
+            const errorCode = Number(meta?.error_code ?? 0);
+            if (errorCode !== 0) {
+                const detail = String(meta?.error_message || '');
+                fail(`启用看护被拒绝（code=${errorCode}${detail ? ` ${detail}` : ''}）`, 'TRAVEL_REJECTED');
+            }
+            const reply = types.DeployDogReply ? types.DeployDogReply.decode(body) : {};
+            const raw = reply?.dog_id;
+            const deployed = raw == null ? '' : String(str(raw));
+            const guardId = deployed === '0' ? dogId : deployed;
+            return { ok: true, dogId: guardId, guardDogId: guardId, name: dogName(guardId) };
+        });
+    }
+
     async function claimInitialItem() {
         return serializeMutation(async () => {
             const reply = await rpc('ClaimInitialItem', 'TravelClaimInitialItemReply', 'TravelClaimInitialItemReply');
             return tripDto(plainReply(reply));
+        });
+    }
+
+    /**
+     * 领取宠物寄回的信件奖励。
+     *
+     * 2026-12-11「信.har」：请求 `08 01` = {letter_state:1}（bodyLen 2），
+     * 回包 `0a05 08 ed 07 10 14` = repeated Item：[{id:1005, count:20}]（20 金豆豆）。
+     * 请求里的 1 与 TravelLetter.letter_id(5) 无关，按「领取待领信件」的标记位发。
+     */
+    async function claimTravelLetter() {
+        return serializeMutation(async () => {
+            const reply = await rpc('ClaimLetter', 'TravelClaimLetterRequest', 'TravelClaimLetterReply', { letter_state: 1 });
+            const rewards = (reply?.rewards || []).map((item: any) => ({
+                id: str(item.id),
+                count: num(item.count),
+            }));
+            return { ok: true, rewards };
         });
     }
 
@@ -462,6 +822,9 @@ function createTravelService(deps: any) {
         acceptTravelInvite: (_accountId: any, uid: any) => replyInvite(uid, true),
         refuseTravelInvite: (_accountId: any, uid: any) => replyInvite(uid, false),
         claimTravelInitialItem: () => claimInitialItem(),
+        claimTravelLetter: (_accountId: any) => claimTravelLetter(),
+        withdrawTravelDog: (_accountId: any) => withdrawGuardDog(),
+        deployTravelDog: (_accountId: any, dogId: unknown) => deployGuardDog(dogId),
         getTravelMap: () => getTravelMap(),
         getTravelDiaries: () => getTravelDiaries(),
         getTravelPass: () => getTravelPass(),

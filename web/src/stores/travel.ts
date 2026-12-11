@@ -72,6 +72,29 @@ export interface TravelInviteDto {
   gifts: TravelItemDto[]
 }
 
+export interface TravelLetterDto {
+  state: number
+  letterId: string
+  createdAt: number
+  beginTime: number
+  dogId: string
+  dogName: string
+  rewards: Array<{ id: string, count: number, name: string }>
+}
+
+export interface TravelCollectionDto {
+  id: string
+  name: string
+  desc: string
+  effectDesc: string
+  rarity: number
+  rarityColor: string
+  series: string
+  image: string
+  owned: boolean
+  count: number
+}
+
 export interface TravelActivityDto {
   activityId: string
   groupId: string
@@ -80,6 +103,9 @@ export interface TravelActivityDto {
   beginTime: number
   endTime: number
   active: boolean
+  level: number
+  exp: number
+  nextLevelExp: number
   trip: TravelTripDto
   dogs: TravelDogDto[]
   foods: TravelFoodDto[]
@@ -91,10 +117,14 @@ export interface TravelActivityDto {
     cards: TravelCardDto[]
     rewards: Array<{ target: number, item: TravelItemDto, state: 'claimable' | 'locked' }>
   }
+  letters: TravelLetterDto[]
+  collections: TravelCollectionDto[]
+  cardChip: { id: string, name: string, desc: string, image: string, count: number }
   diaries: Array<{ id: string, content: string, rewards: string }>
   invites: {
     sent: TravelInviteDto[]
     received: TravelInviteDto[]
+    companions: Array<{ uid: string, nickname: string, avatar: string }>
     inviteCode: string
   }
 }

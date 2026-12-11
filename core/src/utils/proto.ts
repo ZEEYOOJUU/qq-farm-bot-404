@@ -450,11 +450,14 @@ async function loadProto(): Promise<void> {
         'GetDiariesReply',
         'ListSentInvitesReply',
         'ListReceivedInvitesReply',
+        'TravelReceivedInvite',
         'PlaceItemRequest',
         'PlaceItemReply',
         'SendInviteRequest',
         'SendInviteReply',
         'GrowthFundOperateRequest',
+        'ClaimLetterRequest',
+        'ClaimLetterReply',
     ]) {
         types[`Travel${name}`] = root.lookupType(`gamepb.travelpb.${name}`);
     }

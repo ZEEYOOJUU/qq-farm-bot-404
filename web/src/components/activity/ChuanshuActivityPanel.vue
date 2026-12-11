@@ -22,6 +22,14 @@ const ownedCards = computed(() => (activity.value?.collection.cards || []).filte
 const lockedCards = computed(() => (activity.value?.collection.cards || []).filter(card => !card.owned))
 const cities = computed(() => activity.value?.cities || [])
 const diaries = computed(() => (activity.value?.diaries || []).slice(-5).reverse())
+const pendingLetters = computed(() => (activity.value?.letters || []).filter(letter => letter.state === 1))
+const companions = computed(() => activity.value?.invites?.companions || [])
+const levelPercent = computed(() => {
+  const current = activity.value
+  if (!current?.nextLevelExp)
+    return 0
+  return Math.min(100, Math.round((current.exp / current.nextLevelExp) * 100))
+})
 
 function formatDuration(seconds: number) {
   if (!seconds || seconds <= 0)
@@ -99,7 +107,17 @@ watch(() => accounts.currentAccountId, () => {
           </span>
         </div>
 
-        <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/40">
+            <div class="text-xs text-gray-500">游历等级</div>
+            <div class="mt-1 text-sm text-gray-900 font-medium dark:text-white">
+              Lv.{{ activity.level }}
+            </div>
+            <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+              <div class="h-full rounded-full bg-amber-500" :style="{ width: `${levelPercent}%` }" />
+            </div>
+            <div class="mt-1 text-[10px] text-gray-400">{{ activity.exp }}/{{ activity.nextLevelExp }}</div>
+          </div>
           <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/40">
             <div class="text-xs text-gray-500">伙伴</div>
             <div class="mt-1 truncate text-sm text-gray-900 font-medium dark:text-white">
@@ -129,6 +147,26 @@ watch(() => accounts.currentAccountId, () => {
         <p v-if="trip?.inviteCode" class="mt-3 text-xs text-gray-500">
           同游邀请码：<span class="font-mono text-gray-700 dark:text-gray-300">{{ trip.inviteCode }}</span>
         </p>
+      </section>
+
+      <section v-if="companions.length || pendingLetters.length" class="rounded-xl bg-white p-5 shadow-sm dark:bg-gray-800">
+        <div class="flex items-center justify-between">
+          <h3 class="text-gray-900 font-semibold dark:text-white">
+            同游与来信
+          </h3>
+          <span class="text-xs text-gray-500">只读</span>
+        </div>
+        <div v-if="companions.length" class="mt-3 flex flex-wrap gap-2">
+          <span v-for="mate in companions" :key="mate.uid" class="rounded-full bg-violet-50 px-2.5 py-1 text-xs text-violet-700 dark:bg-violet-900/30 dark:text-violet-300">
+            同游 · {{ mate.nickname || mate.uid }}
+          </span>
+        </div>
+        <ul v-if="pendingLetters.length" class="mt-3 space-y-2">
+          <li v-for="letter in pendingLetters" :key="letter.letterId + letter.createdAt" class="flex items-center justify-between rounded-lg bg-amber-50 px-3 py-2 text-xs dark:bg-amber-900/20">
+            <span class="text-amber-800 dark:text-amber-300">{{ letter.dogName || '宠物' }} 寄来的信</span>
+            <span class="text-gray-600 dark:text-gray-300">{{ letter.rewards.map(item => `${item.name || item.id}×${item.count}`).join('、') || '—' }}</span>
+          </li>
+        </ul>
       </section>
 
       <section class="rounded-xl bg-white p-5 shadow-sm dark:bg-gray-800">

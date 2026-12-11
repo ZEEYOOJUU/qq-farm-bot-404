@@ -1,6 +1,6 @@
 {
-  "source": "https://cdn-resource.nqf.qq.com/release/remote/delayRes/import/47/4793f84e-8a04-481c-8608-dde5f9df6647.5e94d.json",
-  "updatedAt": "2026-10-15",
+  "source": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/e3/e305d396-06b6-4942-8047-15bc73c0fee9.82526.json",
+  "updatedAt": "2026-12-11",
   "terms": [
     {
       "id": 101,
@@ -53,6 +53,34 @@
     {
       "id": 402,
       "name": "霜降"
+    },
+    {
+      "id": 403,
+      "name": "立冬"
+    },
+    {
+      "id": 404,
+      "name": "小雪"
+    },
+    {
+      "id": 405,
+      "name": "大雪"
+    },
+    {
+      "id": 406,
+      "name": "冬至"
+    },
+    {
+      "id": 407,
+      "name": "小寒"
+    },
+    {
+      "id": 408,
+      "name": "腊八"
+    },
+    {
+      "id": 409,
+      "name": "大寒"
     }
   ]
 }

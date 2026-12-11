@@ -7,6 +7,7 @@
 | 脚本 | 用途 |
 | --- | --- |
 | `download-game-config.js` | 从微信小程序 CDN 定位、下载并校验游戏 JSON 配置 |
+| `diff-game-config.js` | 直接从本机小程序 `gamecaches` 解码配置表，与仓库 `core/src/gameConfig` 逐表比对 |
 | `download-game-images.js` | 根据游戏配置和 Cocos manifest 下载准确的 PNG 资源 |
 | `decode-latest-protocols.js` | 解码选定的 WebSocket 抓包并保留未知 protobuf 字段 |
 | `analyze-keepalive-capture.js` | 只输出非敏感的版本、心跳和 Gateway Token 形态统计 |
@@ -93,6 +94,37 @@ tools/json/allconfig/<其他配置名>.json
 - **请求超时或 HTTP 错误**：检查网络和 CDN 可访问性后重试。
 
 工具成功时会输出每个资源的 URL、UUID、hash、条目数及最终目录，方便核对 CDN 版本。
+
+## 配置表比对（缓存直读）
+
+`diff-game-config.js` 不依赖反编译源码。它直接读取本机小程序已经下载的
+`usr/gamecaches`：从 bundle 清单解析 `config/*` 的 Cocos UUID，用 `cacheList.json`
+反查本地文件，再按官方 XOR 规则解码 TextAsset，与仓库 `core/src/gameConfig` 比对。
+
+适用于“客户端更新了，但手上没有新的反编译源码”的场景。
+
+```bash
+# 自动探测微信 / QQ 缓存
+node tools/diff-game-config.js
+
+# 指定缓存目录与表
+node tools/diff-game-config.js \
+  --cache "%APPDATA%/Tencent/xwechat/radium/users/<uid>/applet/local/<appid>/usr/gamecaches" \
+  --table SolarTerms --table ItemInfo
+
+# 机器可读输出
+node tools/diff-game-config.js --json
+```
+
+输出按表给出 `+新增 / -删除 / ~变更`，并单独列出“官方附加字段（仓库未保存）”，
+避免仓库只保留部分字段时整表被判成变更。退出码 `0` 表示一致，`1` 表示有差异，
+`2` 表示参数或缓存错误。
+
+边界：
+
+- 只读缓存，不修改小程序目录，也不写仓库文件。
+- 处理的是已下载的 bundle，未下载的配置表会提示“官方缓存中没有该配置表”。
+- 比对结果仍需人工判断：`sort`、`desc` 这类字段变化通常不影响运行逻辑。
 
 ## 游戏图片下载
 

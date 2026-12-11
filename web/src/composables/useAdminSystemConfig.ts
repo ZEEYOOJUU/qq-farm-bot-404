@@ -12,9 +12,11 @@ interface UseAdminSystemConfigOptions {
   showAlert: (message: string, type?: 'primary' | 'danger') => void
 }
 
+// 只作加载前的占位；版本号一律以后端返回的 default 为准，
+// 避免前端常量过期后在“系统配置”页展示出与默认版本不一致的值。
 const defaultSystemConfigValues: SystemConfig = {
   serverUrl: 'wss://gate-obt.nqf.qq.com/prod/ws',
-  clientVersion: '1.13.0.5_20260723',
+  clientVersion: '',
   platform: 'qq',
   os: 'iOS',
 }
@@ -41,10 +43,12 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     try {
       const { data } = await api.get('/api/settings/system-config')
       if (data?.ok) {
-        if (data.data.saved)
-          localSystemConfig.value = { ...data.data.saved }
         if (data.data.default)
           defaultSystemConfig.value = { ...data.data.default }
+        // 没有保存值时用后端默认值回填表单，不能让输入框停留在过期的占位常量上。
+        localSystemConfig.value = data.data.saved
+          ? { ...data.data.saved }
+          : { ...localSystemConfig.value, ...(data.data.default || {}) }
       }
     }
     catch (e: any) {

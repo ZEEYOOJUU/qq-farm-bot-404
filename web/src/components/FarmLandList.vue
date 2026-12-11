@@ -40,8 +40,15 @@ const STATUS_CLASS: Record<string, string> = {
   locked: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300',
 }
 
-/** 土地等级名称与官方 LandLevel.json 对齐（1..6）。 */
+/** 单格土地等级名称与官方 Level 表 1..6 对齐。 */
 const LAND_LEVEL_NAMES = ['普通土地', '红土地', '黑土地', '金土地', '紫晶土地', '蓝晶土地']
+
+/** 多格土地按官方 Level 表的 10001/10011/10021 系列命名，等级仍为 1..6。 */
+const LAND_SIZE_NAMES: Record<number, string> = {
+  2: '四方福地',
+  3: '九宫良田',
+  4: '阡陌沃土',
+}
 
 /** 卡片底色跟随土地等级，顺序与 LAND_LEVEL_NAMES 一一对应。 */
 const LAND_LEVEL_CARD_CLASS = [
@@ -121,6 +128,10 @@ function showProgress(land: any) {
 
 function levelName(land: any) {
   const level = Math.max(1, Number(land?.level) || 1)
+  const landSize = Number(land?.landSize) || Number(land?.land_size) || 1
+  const sizeName = LAND_SIZE_NAMES[landSize]
+  if (sizeName)
+    return sizeName
   return LAND_LEVEL_NAMES[level - 1] || `Lv.${level} 土地`
 }
 

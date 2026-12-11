@@ -1,0 +1,86 @@
+[
+  {
+    "id": 1,
+    "land_size": 2,
+    "land_level": 1,
+    "landpro_level_id": 10001
+  },
+  {
+    "id": 2,
+    "land_size": 2,
+    "land_level": 2,
+    "landpro_level_id": 10002
+  },
+  {
+    "id": 3,
+    "land_size": 2,
+    "land_level": 3,
+    "landpro_level_id": 10003
+  },
+  {
+    "id": 4,
+    "land_size": 2,
+    "land_level": 4,
+    "landpro_level_id": 10004
+  },
+  {
+    "id": 5,
+    "land_size": 3,
+    "land_level": 1,
+    "landpro_level_id": 10011
+  },
+  {
+    "id": 6,
+    "land_size": 3,
+    "land_level": 2,
+    "landpro_level_id": 10012
+  },
+  {
+    "id": 7,
+    "land_size": 3,
+    "land_level": 3,
+    "landpro_level_id": 10013
+  },
+  {
+    "id": 8,
+    "land_size": 3,
+    "land_level": 4,
+    "landpro_level_id": 10014
+  },
+  {
+    "id": 9,
+    "land_size": 4,
+    "land_level": 1,
+    "landpro_level_id": 10021
+  },
+  {
+    "id": 10,
+    "land_size": 4,
+    "land_level": 2,
+    "landpro_level_id": 10022
+  },
+  {
+    "id": 11,
+    "land_size": 4,
+    "land_level": 3,
+    "landpro_level_id": 10023
+  },
+  {
+    "id": 12,
+    "land_size": 4,
+    "land_level": 4,
+    "landpro_level_id": 10024
+  },
+  {
+    "id": 13,
+    "land_size": 2,
+    "land_level": 5,
+    "landpro_level_id": 10005
+  },
+  {
+    "id": 14,
+    "land_size": 2,
+    "land_level": 6,
+    "landpro_level_id": 10006
+  }
+]

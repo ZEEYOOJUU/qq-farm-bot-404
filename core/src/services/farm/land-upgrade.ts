@@ -1,12 +1,28 @@
 import levels from '../../gameConfig/LandLevel.json';
+import proLevelMap from '../../gameConfig/LandProLevelMap.json';
 import upgradeCosts from '../../gameConfig/LandLevelNeed.json';
 
 const { getItemById, getSeedImageBySeedId } = require('../../config/gameConfig');
 const number = (value: any) => Number(value?.toString?.() ?? value) || 0;
 const amount = (value: any) => /^\d+$/.test(String(value)) ? String(value) : '0';
 
-function levelInfo(level: number, buff?: any) {
-    const config = levels.find(entry => entry.id === level);
+/**
+ * 大地块（2 格及以上）的等级配置不在 1..6 段，`LandProLevelMap` 把
+ * `(land_size, land_level)` 映射到 `Level` 表的 10001/10011/10021 系列。
+ */
+function resolveLevelConfig(level: number, landSize: number) {
+    if (landSize > 1) {
+        const mapping = (proLevelMap as any[]).find(entry => entry.land_size === landSize && entry.land_level === level);
+        if (mapping) {
+            const proConfig = levels.find(entry => entry.id === mapping.landpro_level_id);
+            if (proConfig) return proConfig;
+        }
+    }
+    return levels.find(entry => entry.id === level) || null;
+}
+
+function levelInfo(level: number, buff?: any, landSize: number = 1) {
+    const config = resolveLevelConfig(level, landSize);
     if (!config) return null;
     return {
         level, name: config.level_name, image: `/land-assets/${level}.png`,
@@ -29,11 +45,12 @@ function costs(items: any[]) {
 export function buildLandUpgradeDetail(land: any, landsMap: Map<number, any> = new Map()) {
     const id = number(land?.id); const level = number(land?.level);
     const maxLevel = number(land?.max_level);
-    const current = land?.unlocked ? levelInfo(level, land.buff) : null;
+    const landSize = Math.max(1, number(land?.land_size));
+    const current = land?.unlocked ? levelInfo(level, land.buff, landSize) : null;
     if (!land?.unlocked) {
         const condition = land?.unlock_condition;
         const precedingId = number(condition?.preceding_land_id);
-        return { mode: 'unlock', current, next: levelInfo(1), serverAllowed: !!land?.could_unlock,
+        return { mode: 'unlock', current, next: levelInfo(1, undefined, landSize), serverAllowed: !!land?.could_unlock,
             needLevel: condition ? number(condition.need_level) : null,
             prerequisite: precedingId ? { landId: precedingId, met: !!landsMap.get(precedingId)?.unlocked } : null,
             costs: costs([{ id: 1001, count: condition?.need_gold }]), unknown: !condition };
@@ -41,7 +58,7 @@ export function buildLandUpgradeDetail(land: any, landsMap: Map<number, any> = n
     if (maxLevel > 0 && level >= maxLevel) {
         return { mode: 'max', current, next: null, costs: [], unknown: !current };
     }
-    const next = levelInfo(level + 1);
+    const next = levelInfo(level + 1, undefined, landSize);
     const condition = land?.upgrade_condition;
     const config = upgradeCosts.find(entry => entry.land_id === id && entry.level === level + 1);
     const configItems = String(config?.items_need || '').split(';').filter(Boolean).map(part => {

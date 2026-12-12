@@ -2,6 +2,8 @@ export {};
 
 /** 扫码成功后可持久化的微信长凭据；不是一次性农场 Code。 */
 export interface WxCredentialSnapshot {
+  /** 签发凭据的扫码渠道（gameassist / ldplayer / appstore），决定续期端点；历史凭据缺省。 */
+  provider?: string;
   openid: string;
   loginBuffer: string;
   refreshToken: string;

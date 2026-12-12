@@ -50,6 +50,7 @@ function buildRecord(raw: unknown, previous: WxCredentialRecord | null, now: num
   const loginBuffer = String(merged.loginBuffer || '').trim();
   if (!openid || !loginBuffer) return null;
   const base: WxCredentialRecord = {
+    provider: String(merged.provider || '').trim(),
     openid,
     loginBuffer,
     refreshToken: String(merged.refreshToken || '').trim(),

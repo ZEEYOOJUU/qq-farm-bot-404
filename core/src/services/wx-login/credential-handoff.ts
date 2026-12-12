@@ -24,6 +24,7 @@ function hashCode(code: string): string {
 
 function cloneCredential(credential: WxCredentialSnapshot): WxCredentialSnapshot {
     return {
+        provider: String(credential?.provider || ''),
         openid: String(credential?.openid || ''),
         loginBuffer: String(credential?.loginBuffer || ''),
         refreshToken: String(credential?.refreshToken || ''),

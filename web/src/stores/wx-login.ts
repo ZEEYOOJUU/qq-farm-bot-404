@@ -5,7 +5,20 @@ import api from '@/api'
 // 上游把微信扫码登录改成任务制：创建任务 → 轮询状态 → 确认 → 换取 Code。
 type TaskStatus = 'waiting' | 'scanned' | 'authorized' | 'ready_for_code' | 'cancelled' | 'expired' | 'failed'
 
+export interface WxScanChannel {
+  id: string
+  label: string
+  description: string
+  can_refresh: boolean
+  available: boolean
+}
+
 export const useWxLoginStore = defineStore('wx-login', () => {
+  // 扫码渠道：列表与顺序由后端注册表下发，前端只做展示与置灰。
+  const channels = ref<WxScanChannel[]>([])
+  const channel = ref('gameassist')
+  const channelCanRefresh = ref(true)
+
   // 扫码登录状态
   const isLoading = ref(false)
   const qrCode = ref<string | null>(null)
@@ -45,6 +58,31 @@ export const useWxLoginStore = defineStore('wx-login', () => {
     return `data:image/jpeg;base64,${btoa(binary)}`
   }
 
+  async function loadChannels(): Promise<void> {
+    if (channels.value.length)
+      return
+    try {
+      const { data } = await api.get('/api/wx-login/channels', { timeout: 15000, skipErrorToast: true } as any)
+      const list = data?.data?.channels
+      if (!data?.ok || !Array.isArray(list))
+        return
+      channels.value = list as WxScanChannel[]
+      const usable = (id: string) => list.some((item: any) => item.id === id && item.available)
+      if (!usable(channel.value))
+        channel.value = String(data.data.default_channel || list.find((item: any) => item.available)?.id || 'gameassist')
+    }
+    catch {
+      // 接口缺失时退回内置默认渠道，旧的单渠道行为仍可用。
+      if (!channels.value.length) {
+        channels.value = [
+          { id: 'gameassist', label: '腾讯手游助手', description: '微信扫码 · 支持自动连回', can_refresh: true, available: true },
+          { id: 'ldplayer', label: '雷电模拟器', description: '微信扫码 · 一次性票据，掉线需重扫', can_refresh: false, available: true },
+          { id: 'appstore', label: '应用宝', description: '授权入口已停用', can_refresh: true, available: false },
+        ]
+      }
+    }
+  }
+
   // 获取二维码
   async function getQRCode(): Promise<boolean> {
     isLoading.value = true
@@ -53,11 +91,14 @@ export const useWxLoginStore = defineStore('wx-login', () => {
     errorMessage.value = ''
 
     try {
-      const { data } = await api.post('/api/wx-login/tasks', {}, { timeout: 30000, skipErrorToast: true } as any)
+      if (!channels.value.length)
+        await loadChannels()
+      const { data } = await api.post('/api/wx-login/tasks', { channel: channel.value }, { timeout: 30000, skipErrorToast: true } as any)
       if (!data?.ok || !data.data?.task_id)
         throw new Error(data?.error || '获取二维码失败')
 
       taskId.value = String(data.data.task_id)
+      channelCanRefresh.value = data.data.can_refresh !== false
       const qrPath = String(data.data.qr_url || `/api/wx-login/tasks/${taskId.value}/qr`)
       // 二维码接口要求管理头，不能直接交给 <img src>，取回后转成 data URL。
       const image = await api.get(qrPath, { responseType: 'arraybuffer', timeout: 30000, skipErrorToast: true } as any)
@@ -176,6 +217,10 @@ export const useWxLoginStore = defineStore('wx-login', () => {
   }
 
   return {
+    channels,
+    channel,
+    channelCanRefresh,
+    loadChannels,
     isLoading,
     qrCode,
     qrCreatedAt,

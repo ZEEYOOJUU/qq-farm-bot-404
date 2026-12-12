@@ -8,6 +8,22 @@ const { createWxCredentialStore } = require('../dist/services/wx-login/credentia
 const { createCredentialHandoff, HANDOFF_TTL_MS } = require('../dist/services/wx-login/credential-handoff');
 const { bindWxCredentialFromCode, forgetWxCredential, isWxPlatform } = require('../dist/services/wx-login/credential-binding');
 const { WxLoginService, getWxCredentialSnapshot } = require('../dist/services/wx-login/service');
+const { CookieJar } = require('../dist/services/wx-login/channels/http');
+
+/** 构造 loginBuffer：base64(protobuf)，field 3 是宿主 AppID；渠道层会校验它可读。 */
+function pbBytes(field, value) {
+    const buf = Buffer.isBuffer(value) ? value : Buffer.from(String(value), 'utf8');
+    return Buffer.concat([Buffer.from([(field << 3) | 2, buf.length]), buf]);
+}
+
+function makeLoginBuffer(hostAppId = 'wxd44977328b36e647', ticket = 'ticket') {
+    return Buffer.concat([
+        pbBytes(1, Buffer.from(ticket)),
+        pbBytes(2, Buffer.alloc(6, 0x22)),
+        pbBytes(3, hostAppId),
+    ]).toString('base64');
+}
+
 const {
     isDefinitiveWxCredentialError,
     sanitizeWxCredentialError,
@@ -117,7 +133,7 @@ test('confirm 保留 refresh token 与有效期，且仍能获取昵称', async 
     const calls = [];
     const responses = [
         '{}',
-        JSON.stringify({ code: 0, ext_info: { list_s: { login_buffer: { value: ['lb1'] } } } }),
+        JSON.stringify({ code: 0, ext_info: { list_s: { login_buffer: { value: [makeLoginBuffer('wxd44977328b36e647', 'lb1')] } } } }),
         JSON.stringify({ code: 0, nick_name: 'wechat-nickname' }),
     ];
     globalThis.fetch = async (url, init = {}) => {
@@ -125,19 +141,21 @@ test('confirm 保留 refresh token 与有效期，且仍能获取昵称', async 
         return jsonResponse(responses.shift());
     };
     try {
+        const jar = new CookieJar();
+        jar.set('yybadaccess.3g.qq.com', 'openid', 'openid-1');
+        jar.set('yybadaccess.3g.qq.com', 'accesstoken', 'at1');
+        jar.set('yybadaccess.3g.qq.com', 'refreshtoken', 'rt1');
+        jar.set('yybadaccess.3g.qq.com', 'logintype', 'WX');
+        jar.set('yybadaccess.3g.qq.com', 'expires_in', '3600');
         const session = {
-            cookies: new Map([
-                ['openid', 'openid-1'],
-                ['accesstoken', 'at1'],
-                ['refreshtoken', 'rt1'],
-                ['logintype', 'WX'],
-                ['expires_in', '3600'],
-            ]),
+            channel: 'appstore',
+            state: 'web',
+            jar,
             uuid: 'uuid',
             oauthCode: 'oauth-code',
         };
         const result = await new WxLoginService().confirm(session);
-        assert.equal(result.loginBuffer, 'lb1');
+        assert.match(Buffer.from(result.loginBuffer, 'base64').toString('latin1'), /lb1/);
         assert.equal(result.credential.refreshToken, 'rt1');
         assert.equal(result.credential.accessToken, 'at1');
         assert.equal(result.credential.expiresIn, 3600);
@@ -160,7 +178,7 @@ test('refreshLoginBuffer 先保存轮换 token，再换新 loginBuffer', async (
     const calls = [];
     const responses = [
         JSON.stringify({ code: 0, user_info: { access_token: 'at2', refresh_token: 'rt2', expires_in: 7200 } }),
-        JSON.stringify({ code: 0, ext_info: { list_s: { login_buffer: { value: ['lb2'] } } } }),
+        JSON.stringify({ code: 0, ext_info: { list_s: { login_buffer: { value: [makeLoginBuffer('wxd44977328b36e647', 'lb2')] } } } }),
     ];
     globalThis.fetch = async (url, init = {}) => {
         calls.push({ url: String(url), init });
@@ -171,7 +189,7 @@ test('refreshLoginBuffer 先保存轮换 token，再换新 loginBuffer', async (
         const result = await new WxLoginService().refreshLoginBuffer(makeCredential(), {
             onCredentialsRefreshed: checkpoint => { checkpoints.push(checkpoint); },
         });
-        assert.equal(result.loginBuffer, 'lb2');
+        assert.match(Buffer.from(result.loginBuffer, 'base64').toString('latin1'), /lb2/);
         assert.equal(result.refreshToken, 'rt2');
         assert.equal(result.accessToken, 'at2');
         assert.equal(checkpoints.length, 1);

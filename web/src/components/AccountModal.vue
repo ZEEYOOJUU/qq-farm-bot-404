@@ -4,6 +4,7 @@ import { computed, reactive, ref, useId, watch } from 'vue'
 import api from '@/api'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
 import { useModalFocus } from '@/composables/useModalFocus'
 import { useToastStore } from '@/stores/toast'
@@ -164,6 +165,25 @@ async function startQqLogin() {
   finally { qqLoading.value = false }
 }
 
+const wxChannelOptions = computed(() => wxLoginStore.channels.map(item => ({
+  label: item.available ? item.label : `${item.label}(已停用)`,
+  value: item.id,
+  disabled: !item.available,
+})))
+
+const wxChannelDescription = computed(() => {
+  const active = wxLoginStore.channels.find(item => item.id === wxLoginStore.channel)
+  if (!active)
+    return ''
+  return active.available ? active.description : `${active.description} · 该渠道已停用`
+})
+
+// 换渠道后旧二维码属于上一个渠道，必须重新取码。
+function onWxChannelChange() {
+  if (activeTab.value === 'wx')
+    void loadWxQRCode()
+}
+
 function shouldRefreshWxQr() {
   return !!wxLoginStore.qrCreatedAt
     && (wxLoginStore.status === 'qr_ready' || wxLoginStore.status === 'confirming')
@@ -286,6 +306,7 @@ watch(() => props.show, (newVal) => {
   if (newVal) {
     errorMessage.value = ''
     void loadQqCapability()
+    void wxLoginStore.loadChannels()
     if (props.editData) {
       activeTab.value = 'manual'
       form.name = props.editData.name || ''
@@ -412,6 +433,23 @@ useModalFocus(() => props.show, modalSurface, close)
             label="账号备注（可选）"
             placeholder="留空则使用微信昵称"
           />
+
+          <div class="space-y-1.5">
+            <BaseSelect
+              v-model="wxLoginStore.channel"
+              label="扫码渠道"
+              placeholder="请选择扫码渠道"
+              :options="wxChannelOptions"
+              :disabled="wxLoginStore.isLoading"
+              @change="onWxChannelChange"
+            />
+            <p v-if="wxChannelDescription" class="text-xs opacity-60" :style="{ color: 'var(--theme-text)' }">
+              {{ wxChannelDescription }}
+            </p>
+            <p v-if="!wxLoginStore.channelCanRefresh" class="text-xs text-amber-600">
+              当前渠道为一次性票据，掉线后需重新扫码
+            </p>
+          </div>
 
           <div class="flex flex-col items-center justify-center py-4 space-y-4">
             <div

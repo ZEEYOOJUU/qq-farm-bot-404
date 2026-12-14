@@ -40,12 +40,15 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         mystery_shop_allow_gold_bean: false,
         mystery_shop_allow_diamond: false,
         mystery_shop_arrival_notify: false,
-        mystery_shop_purchase_notify: false,
+        // 自动购买是花钱动作，成交后默认必须告知用户买了什么，可显式关闭。
+        mystery_shop_purchase_notify: true,
         // 稀有商店：每天自动看一次广告换架，默认只花金币，钻石位需要单独开启。
         rare_shop_auto_refresh: false,
+        rare_shop_auto_buy: false,
+        rare_shop_refresh_notify: false,
         rare_shop_allow_gold: true,
         rare_shop_allow_diamond: false,
-        rare_shop_purchase_notify: false,
+        rare_shop_purchase_notify: true,
         // 好友互动自动化：主开关默认关；开开关也只对用户勾选的好友放道具，不遍历全部好友。
         close_friend_auto_enabled: false,
         close_friend_auto_interval_minutes: 30,

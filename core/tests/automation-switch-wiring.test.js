@@ -102,3 +102,24 @@ test('活动中心把自动领取暴露到服务层，worker 才能调用', () =
     const service = require('../dist/services/activity-center');
     assert.equal(typeof service.claimClaimableSolarTerms, 'function');
 });
+
+test('商城刷新提醒与稀有商店自动购买进入账号配置白名单并默认关闭', () => {
+    for (const key of ['mystery_shop_arrival_notify', 'rare_shop_refresh_notify', 'rare_shop_auto_buy']) {
+        assert.ok(ALLOWED_AUTOMATION_KEYS.has(key), `${key} 必须允许按账号保存`);
+        assert.equal(DEFAULT_ACCOUNT_CONFIG.automation[key], false, `${key} 默认应关闭`);
+        const on = normalizeAccountConfig({ automation: { [key]: true } }, DEFAULT_ACCOUNT_CONFIG, 'patch');
+        assert.equal(on.automation[key], true, `${key}=true 必须能回读`);
+    }
+
+    const accountSettings = read('web/src/components/settings/AccountFeatureSettings.vue');
+    assert.match(accountSettings, /shop-notifications/);
+    assert.match(accountSettings, /mystery_shop_arrival_notify/);
+    assert.match(accountSettings, /rare_shop_refresh_notify/);
+    assert.match(accountSettings, /rare-shop/);
+    assert.match(accountSettings, /rare_shop_auto_buy/);
+
+    const legacySettings = read('web/src/components/settings/AutomationSettingsTab.vue');
+    assert.match(legacySettings, /mystery_shop_arrival_notify/);
+    assert.match(legacySettings, /rare_shop_refresh_notify/);
+    assert.match(legacySettings, /rare_shop_auto_buy/);
+});

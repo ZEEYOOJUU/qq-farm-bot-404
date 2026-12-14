@@ -83,10 +83,16 @@ const defaultAutomation = {
   mystery_shop_allow_gold: true,
   mystery_shop_allow_coupon: false,
   mystery_shop_allow_gold_bean: false,
+  mystery_shop_allow_diamond: false,
+  mystery_shop_arrival_notify: false,
+  // 自动购买成交后默认告知买了什么，可显式关闭。
+  mystery_shop_purchase_notify: true,
   rare_shop_auto_refresh: false,
+  rare_shop_auto_buy: false,
+  rare_shop_refresh_notify: false,
   rare_shop_allow_gold: true,
   rare_shop_allow_diamond: false,
-  rare_shop_purchase_notify: false,
+  rare_shop_purchase_notify: true,
   // 好友互动自动化默认关闭；开启后也只对勾选的好友放道具。
   close_friend_auto_enabled: false,
   close_friend_auto_interval_minutes: 30,

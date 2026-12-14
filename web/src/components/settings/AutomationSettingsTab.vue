@@ -58,7 +58,12 @@ interface AutomationSettings {
     mystery_shop_allow_gold: boolean
     mystery_shop_allow_coupon: boolean
     mystery_shop_allow_gold_bean: boolean
+    mystery_shop_allow_diamond: boolean
+    mystery_shop_arrival_notify: boolean
+    mystery_shop_purchase_notify: boolean
     rare_shop_auto_refresh: boolean
+    rare_shop_auto_buy: boolean
+    rare_shop_refresh_notify: boolean
     rare_shop_allow_gold: boolean
     rare_shop_allow_diamond: boolean
     rare_shop_purchase_notify: boolean
@@ -224,6 +229,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
             <span class="i-carbon-settings text-base" />
           </button>
         </div>
+        <BaseSwitch v-model="settings.automation.mystery_shop_arrival_notify" label="神秘商人刷新推送提醒" />
         <div class="max-w-full w-fit inline-flex items-center gap-1.5">
           <BaseSwitch v-model="settings.automation.rare_shop_auto_refresh" label="自动刷新稀有商店并购买" />
           <button
@@ -236,6 +242,8 @@ watch(() => props.currentAccountId, loadQixiFriends)
             <span class="i-carbon-settings text-base" />
           </button>
         </div>
+        <BaseSwitch v-model="settings.automation.rare_shop_auto_buy" label="自动购买稀有商店商品" />
+        <BaseSwitch v-model="settings.automation.rare_shop_refresh_notify" label="稀有商店刷新推送提醒" />
         <BaseSwitch v-model="settings.automation.skip_own_weed_bug" label="不除自己草虫" />
         <BaseSwitch v-model="settings.automation.skip_auto_social_cleanup" label="巡田时保留农场放置道具" />
         <BaseSwitch v-model="settings.automation.golden_bug_clear" label="自动清除黄金虫" />

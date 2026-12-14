@@ -43,6 +43,8 @@ export interface AutomationConfig extends RanchAutomationConfig {
   mystery_shop_arrival_notify: boolean;
   mystery_shop_purchase_notify: boolean;
   rare_shop_auto_refresh: boolean;
+  rare_shop_auto_buy: boolean;
+  rare_shop_refresh_notify: boolean;
   rare_shop_allow_gold: boolean;
   rare_shop_allow_diamond: boolean;
   rare_shop_purchase_notify: boolean;

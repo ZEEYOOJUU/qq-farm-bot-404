@@ -65,3 +65,56 @@ test('设置页提供稀有商店自动刷新、金币/钻石与购买提醒开�
     const dashboard = read('web/src/views/Dashboard.vue')
     assert.match(dashboard, /稀有商店自动购买/)
 });
+
+test('账号设置提供神秘商人和稀有商店刷新推送开关', () => {
+    const settings = read('web/src/components/settings/AccountFeatureSettings.vue')
+    assert.match(settings, /shop-notifications/)
+    assert.match(settings, /mystery_shop_arrival_notify/)
+    assert.match(settings, /rare_shop_refresh_notify/)
+    assert.match(settings, /通知与离线/)
+    assert.match(settings, /不会自动购买/)
+
+    const defaults = read('web/src/composables/settings/useAutomationSettings.ts')
+    assert.match(defaults, /mystery_shop_arrival_notify: false/)
+    assert.match(defaults, /rare_shop_refresh_notify: false/)
+
+    const settingStore = read('web/src/stores/setting.ts')
+    assert.match(settingStore, /mystery_shop_arrival_notify\?: boolean/)
+    assert.match(settingStore, /rare_shop_refresh_notify\?: boolean/)
+
+    const legacy = read('web/src/components/settings/AutomationSettingsTab.vue')
+    assert.match(legacy, /神秘商人刷新推送提醒/)
+    assert.match(legacy, /稀有商店刷新推送提醒/)
+});
+
+test('商城相关开关全部落在可达的账号设置页，不再只存在于未挂载组件', () => {
+    const settings = read('web/src/components/settings/AccountFeatureSettings.vue')
+    // 这四个字段此前只在 AutomationSettingsTab.vue 里有绑定，而那个组件没有任何 import。
+    for (const key of [
+        'mystery_shop_allow_diamond',
+        'mystery_shop_purchase_notify',
+        'rare_shop_auto_refresh',
+        'rare_shop_purchase_notify',
+    ]) {
+        assert.match(
+            settings,
+            new RegExp(`v-model="automation\\.automation\\.${key}"`),
+            `${key} 必须在可达的账号设置页有绑定`,
+        )
+    }
+    // 钻石默认关闭这条承诺要能在卡片上被看到。
+    assert.match(settings, /钻石默认关闭/)
+});
+
+test('设置页明确说明广告换架不可用，并警告换架会连带自动购买', () => {
+    const settings = read('web/src/components/settings/AccountFeatureSettings.vue')
+    // 纯协议客户端拿不到广告平台回执，不能暗示"能自动换架"。
+    assert.match(settings, /无法自动看广告换架/, '必须明说广告换架不可用')
+    assert.match(settings, /换架后自动购买/, '开关真实语义是换架后自动购买')
+    assert.match(settings, /不要开启/, '必须对金币敏感用户给出明确劝阻')
+    assert.match(settings, /手动(购买|挑选)/, '必须给出替代路径：推送后手动购买')
+
+    // 卡片摘要也要如实反映，不能继续把广告换架当卖点。
+    assert.match(settings, /仅手动购买/)
+    assert.match(settings, /rare_shop_auto_refresh \? '换架后自动购买' : '仅手动购买'/)
+});

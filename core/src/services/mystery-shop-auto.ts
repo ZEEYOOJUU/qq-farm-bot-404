@@ -1,7 +1,11 @@
 export {};
 
+const { getDataFile } = require('../config/runtime-paths');
+const { readJsonFileStrict, writeJsonFileAtomic } = require('./json-db');
 const { getAutomation } = require('../models/store');
 const { log, logWarn } = require('../utils/utils');
+
+const MYSTERY_SHOP_STATE_FILE = getDataFile('mystery-shop-state.json');
 
 const GOLD_ITEM_ID = 1001;
 const COUPON_ITEM_ID = 1002;
@@ -25,11 +29,17 @@ const MYSTERY_SHOP_AUTOMATION_KEYS = [
     'mystery_shop_purchase_notify',
 ] as const;
 
-const AUTO_BUY_CHECK_INTERVAL_MS = 2 * 60 * 60 * 1000;
+const MYSTERY_SHOP_INACTIVE_RETRY_MS = 2 * 60 * 60 * 1000;
+const MYSTERY_SHOP_EXPIRY_GRACE_MS = 2 * 60 * 1000;
 
 interface MysteryShopAutoState {
     lastArrivalKey: string;
     lastPurchaseKey: string;
+}
+
+interface MysteryShopStateOptions {
+    filePath?: string;
+    accountId?: string;
 }
 
 interface MysteryShopDecision {
@@ -54,8 +64,58 @@ function createMysteryShopAutoState(): MysteryShopAutoState {
     return { lastArrivalKey: '', lastPurchaseKey: '' };
 }
 
+/**
+ * 到货/购买去重键必须落盘：同一次 24 小时商人窗口内，账号断线重连、手动重启、
+ * 换 Code 重登都会重建 Worker，纯内存状态会让同一个商人重复推送。
+ */
+function normalizeMysteryShopState(raw: any): MysteryShopAutoState {
+    return {
+        lastArrivalKey: typeof raw?.lastArrivalKey === 'string' ? raw.lastArrivalKey : '',
+        lastPurchaseKey: typeof raw?.lastPurchaseKey === 'string' ? raw.lastPurchaseKey : '',
+    };
+}
+
+function readMysteryShopStateFile(options: MysteryShopStateOptions = {}): Record<string, any> {
+    const file = options.filePath || MYSTERY_SHOP_STATE_FILE;
+    try {
+        const raw = readJsonFileStrict(file, () => ({}));
+        return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    } catch {
+        return {};
+    }
+}
+
+function loadMysteryShopState(accountId: string, options: MysteryShopStateOptions = {}): MysteryShopAutoState {
+    return normalizeMysteryShopState(readMysteryShopStateFile(options)[accountId]);
+}
+
+function saveMysteryShopState(accountId: string, state: MysteryShopAutoState, options: MysteryShopStateOptions = {}): void {
+    const file = options.filePath || MYSTERY_SHOP_STATE_FILE;
+    try {
+        const all = readMysteryShopStateFile(options);
+        all[accountId] = normalizeMysteryShopState(state);
+        writeJsonFileAtomic(file, all);
+    } catch (error: any) {
+        logWarn('商城', `神秘商人通知状态保存失败: ${error.message}`, {
+            module: 'shop', event: '神秘商人刷新提醒', result: 'error',
+        });
+    }
+}
+
 function isMysteryShopWatchEnabled(automation: any = {}): boolean {
     return automation.mystery_shop_auto_buy === true || automation.mystery_shop_arrival_notify === true;
+}
+
+/**
+ * 神秘商人单次活动窗口是 24 小时；协议没有“下一次出现时间”。
+ * 活跃时等到 expire_time 后再检查，未活跃时才用低频兜底探测。
+ */
+function mysteryShopNextCheckDelay(result: any, nowMs: number = Date.now()): number {
+    const expireTime = Math.max(0, Number(result?.expireTime) || 0);
+    if (result?.active === true && expireTime > nowMs) {
+        return Math.max(60_000, expireTime - nowMs + MYSTERY_SHOP_EXPIRY_GRACE_MS);
+    }
+    return MYSTERY_SHOP_INACTIVE_RETRY_MS;
 }
 
 function mysteryShopConfigChanged(prevAuto: any = {}, nextAuto: any = {}): boolean {
@@ -114,7 +174,11 @@ function resolveMysteryShopPushFlags(
     if (!decision.visitKey) return { arrival: false, purchase: false };
     return {
         arrival: !!decision.notifyArrival,
-        purchase: !!(bought && automation.mystery_shop_purchase_notify === true && state.lastPurchaseKey !== decision.visitKey),
+        // 自动购买是花钱动作：只要真的成交就必须告知买了什么。
+        // purchase_notify 现在只作为显式退出开关（设为 false 才静默），默认告知。
+        purchase: !!(bought
+            && automation.mystery_shop_purchase_notify !== false
+            && state.lastPurchaseKey !== decision.visitKey),
     };
 }
 
@@ -132,11 +196,17 @@ function remainingLabel(expireTime: number): string {
     return `${hours}小时${minutes}分`;
 }
 
+/** 推送价格固定用中文千分位，不依赖运行时 ICU 默认 locale。 */
+function formatPriceLabel(value: number): string {
+    const amount = Math.max(0, Math.trunc(Number(value) || 0));
+    return String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 function buildMysteryShopPush(shop: any, flags: MysteryShopPushFlags): { title: string; content: string } | null {
     if (!flags.arrival && !flags.purchase) return null;
     const npc = shop?.npc;
     const item = `${npc?.reward?.name || '神秘商品'} x${Number(npc?.reward?.count) || 0}`;
-    const price = `${Number(npc?.price?.count || 0).toLocaleString()} ${npc?.price?.name || '货币'}`;
+    const price = `${formatPriceLabel(Number(npc?.price?.count || 0))} ${npc?.price?.name || '货币'}`;
     const remain = remainingLabel(shop?.expireTime);
     const remainLine = remain ? `\n剩余 ${remain}` : '';
 
@@ -172,14 +242,18 @@ function skipBuyLog(decision: MysteryShopDecision, shop: any): string {
     return '';
 }
 
-async function checkMysteryShopTick(options: {
+async function checkMysteryShopTick(options: MysteryShopStateOptions & {
     getAutomation?: () => any;
     getShop?: () => Promise<any>;
     buy?: (npcId: number) => Promise<any>;
     state?: MysteryShopAutoState;
-} = {}): Promise<{ skipped?: boolean; reason?: string; bought?: boolean; push?: { title: string; content: string } | null }> {
+} = {}): Promise<{ skipped?: boolean; reason?: string; bought?: boolean; active?: boolean; expireTime?: number; push?: { title: string; content: string } | null }> {
     const automation = (options.getAutomation || getAutomation)() || {};
-    const state = options.state || defaultState;
+    const accountId = String(options.accountId || process.env.FARM_ACCOUNT_ID || 'default');
+    // 显式传入 state 的调用方（测试、或需要外层持有状态的场景）自己负责持久化；
+    // 生产路径没有传，就从账号状态文件读，保证 Worker 重启后仍能去重。
+    const persisted = options.state ? null : loadMysteryShopState(accountId, options);
+    const state = options.state || persisted || defaultState;
     if (!isMysteryShopWatchEnabled(automation)) {
         return { skipped: true, reason: 'disabled' };
     }
@@ -200,8 +274,12 @@ async function checkMysteryShopTick(options: {
 
     const decision = decideMysteryShopTick(shop, automation, state);
     if (decision.skipReason === 'inactive' || decision.skipReason === 'disabled') {
-        return { skipped: true, reason: decision.skipReason };
+        return { skipped: true, reason: decision.skipReason, active: false };
     }
+    const activeResult = {
+        active: true,
+        expireTime: Math.max(0, Number(shop?.expireTime) || 0),
+    };
 
     let bought = false;
     if (decision.shouldBuy) {
@@ -237,10 +315,12 @@ async function checkMysteryShopTick(options: {
 
     const flags = resolveMysteryShopPushFlags(decision, bought, automation, state);
     if (!flags.arrival && !flags.purchase) {
-        return { bought };
+        return { bought, ...activeResult };
     }
     commitMysteryShopNotify(state, String(decision.visitKey), flags);
-    return { bought, push: buildMysteryShopPush(shop, flags) };
+    // 只有去重键真的前进了才落盘，避免每 2 小时的空探测都写一次文件。
+    if (persisted) saveMysteryShopState(accountId, state, options);
+    return { bought, ...activeResult, push: buildMysteryShopPush(shop, flags) };
 }
 
 module.exports = {
@@ -249,13 +329,20 @@ module.exports = {
     DIAMOND_ITEM_ID,
     GOLD_BEAN_ITEM_ID,
     MYSTERY_SHOP_AUTOMATION_KEYS,
-    AUTO_BUY_CHECK_INTERVAL_MS,
+    MYSTERY_SHOP_INACTIVE_RETRY_MS,
+    MYSTERY_SHOP_EXPIRY_GRACE_MS,
+    MYSTERY_SHOP_STATE_FILE,
     createMysteryShopAutoState,
+    normalizeMysteryShopState,
+    loadMysteryShopState,
+    saveMysteryShopState,
     isMysteryShopWatchEnabled,
+    mysteryShopNextCheckDelay,
     mysteryShopConfigChanged,
     isCurrencyAllowed,
     canAffordOffer,
     mysteryShopVisitKey,
+    formatPriceLabel,
     decideMysteryShopTick,
     resolveMysteryShopPushFlags,
     commitMysteryShopNotify,

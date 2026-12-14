@@ -17,6 +17,12 @@ const {
     buildMysteryShopPush,
     checkMysteryShopTick,
     createMysteryShopAutoState,
+    mysteryShopNextCheckDelay,
+    MYSTERY_SHOP_INACTIVE_RETRY_MS,
+    MYSTERY_SHOP_EXPIRY_GRACE_MS,
+    loadMysteryShopState,
+    saveMysteryShopState,
+    formatPriceLabel,
 } = require('../dist/services/mystery-shop-auto');
 
 function automation(overrides = {}) {
@@ -63,6 +69,23 @@ test('watch is enabled by auto-buy or arrival notify', () => {
     assert.equal(isMysteryShopWatchEnabled(automation({ mystery_shop_auto_buy: true })), true);
     assert.equal(isMysteryShopWatchEnabled(automation({ mystery_shop_arrival_notify: true })), true);
     assert.equal(isMysteryShopWatchEnabled(automation({ mystery_shop_purchase_notify: true })), false);
+});
+
+test('活跃商人按到期时间检查，未活跃时才使用两小时兜底', () => {
+    const now = 1_700_000_000_000;
+    const expireTime = now + 24 * 60 * 60 * 1000;
+    assert.equal(
+        mysteryShopNextCheckDelay({ active: true, expireTime }, now),
+        24 * 60 * 60 * 1000 + MYSTERY_SHOP_EXPIRY_GRACE_MS,
+    );
+    assert.equal(
+        mysteryShopNextCheckDelay({ active: false }, now),
+        MYSTERY_SHOP_INACTIVE_RETRY_MS,
+    );
+    assert.equal(
+        mysteryShopNextCheckDelay({ active: true, expireTime: now - 1 }, now),
+        MYSTERY_SHOP_INACTIVE_RETRY_MS,
+    );
 });
 
 test('currency allow list defaults to gold only', () => {
@@ -172,6 +195,8 @@ test('checkMysteryShopTick buys once and returns a merged push', async () => {
     });
     assert.equal(bought, 1);
     assert.equal(first.bought, true);
+    assert.equal(first.active, true);
+    assert.equal(first.expireTime, offer.expireTime);
     assert.equal(first.push.title, '神秘商人已自动购买');
 
     const second = await checkMysteryShopTick({
@@ -185,5 +210,156 @@ test('checkMysteryShopTick buys once and returns a merged push', async () => {
     });
     assert.equal(bought, 2);
     assert.equal(second.bought, true);
+    assert.equal(second.active, true);
     assert.equal(second.push, undefined);
+});
+
+test('神秘商人动态排程从服务到 worker 完整接线', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const ROOT = path.resolve(__dirname, '..', '..');
+    const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8');
+
+    const sources = [
+        'core/src/services/mystery-shop-auto.ts',
+        'core/src/services/commerce.ts',
+        'core/src/core/worker.ts',
+        'core/src/config/account-config-rules.ts',
+        'core/src/types/config.ts',
+        'docs/network-concurrency.md',
+        'docs/shop-protocols.md',
+    ];
+    for (const relative of sources)
+        assert.ok(fs.existsSync(path.join(ROOT, relative)), `缺少 ${relative}`);
+
+    // 固定 2 小时轮询换成「活跃等到期、未活跃兜底」，worker 必须按返回值重排。
+    const worker = read('core/src/core/worker.ts');
+    assert.match(worker, /mysteryShopNextCheckDelay/);
+    assert.match(worker, /'mystery_shop_next'/);
+    assert.doesNotMatch(worker, /setIntervalTask\('mystery_shop_interval'/);
+    assert.match(read('core/src/services/mystery-shop-auto.ts'), /mysteryShopNextCheckDelay/);
+
+    // 文档描述的排程契约不能和代码脱节。
+    assert.match(read('docs/network-concurrency.md'), /expire_time/);
+    assert.match(read('docs/shop-protocols.md'), /mystery_shop|神秘商人/);
+});
+
+test('到货去重键必须落盘，Worker 重启后同一次商人窗口不重推', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const filePath = path.join(os.tmpdir(), `mystery-shop-state-${process.pid}-${Date.now()}.json`);
+    const auto = automation({ mystery_shop_arrival_notify: true });
+    const offer = shop();
+
+    const run = () => checkMysteryShopTick({
+        getAutomation: () => auto,
+        getShop: async () => offer,
+        accountId: 'test',
+        filePath,
+    });
+
+    const first = await run();
+    assert.equal(first.push?.title, '神秘商人到货', '首查必须推送');
+
+    // 模拟 Worker 重启：不传 state，状态只能来自落盘文件。
+    const second = await run();
+    assert.equal(second.push, undefined, '同一商人窗口重启后不得重复推送');
+
+    const saved = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    assert.equal(saved.test.lastArrivalKey, mysteryShopVisitKey(offer), '去重键必须写入状态文件');
+    fs.rmSync(filePath, { force: true });
+});
+
+test('换到另一个商人时仍然推送，持久化不会把所有提醒都吞掉', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const filePath = path.join(os.tmpdir(), `mystery-shop-swap-${process.pid}-${Date.now()}.json`);
+    const auto = automation({ mystery_shop_arrival_notify: true });
+
+    const run = offer => checkMysteryShopTick({
+        getAutomation: () => auto,
+        getShop: async () => offer,
+        accountId: 'test',
+        filePath,
+    });
+
+    await run(shop());
+    const next = await run(shop({ npc: { id: 8 }, activeTime: 1_700_000_100_000 }));
+    assert.equal(next.push?.title, '神秘商人到货', '新商人必须再推一次');
+
+    const state = loadMysteryShopState('test', { filePath });
+    assert.equal(state.lastArrivalKey, '8:1700000100000');
+    fs.rmSync(filePath, { force: true });
+});
+
+test('状态文件损坏或被清空时退化为重新推送，而不是永久静默', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const filePath = path.join(os.tmpdir(), `mystery-shop-corrupt-${process.pid}-${Date.now()}.json`);
+    fs.writeFileSync(filePath, '{ 这不是 JSON');
+    assert.deepEqual(loadMysteryShopState('test', { filePath }), { lastArrivalKey: '', lastPurchaseKey: '' });
+
+    // 写入失败也不应该抛出，只是这轮去重失效。
+    assert.doesNotThrow(() => saveMysteryShopState('test', createMysteryShopAutoState(), { filePath }));
+    fs.rmSync(filePath, { force: true });
+});
+
+test('推送价格固定千分位', () => {
+    assert.equal(formatPriceLabel(48000), '48,000');
+    assert.equal(formatPriceLabel(1234567), '1,234,567');
+    assert.equal(formatPriceLabel(0), '0');
+    const push = buildMysteryShopPush(shop(), { arrival: true, purchase: false });
+    assert.match(push.content, /48,000 金币/);
+});
+
+test('自动购买成功后默认必须告知买了什么，只有显式关闭 purchase_notify 才静默', () => {
+    const offer = shop();
+    const state = createMysteryShopAutoState();
+    const decision = decideMysteryShopTick(offer, automation({ mystery_shop_auto_buy: true }), state);
+
+    // 字段完全缺省（老账号配置里没有这个键）时也要推送购买结果。
+    const bare = { mystery_shop_auto_buy: true, mystery_shop_allow_gold: true };
+    const defaultFlags = resolveMysteryShopPushFlags(decision, true, bare, state);
+    assert.equal(defaultFlags.purchase, true, '花钱动作默认必须告知');
+    const push = buildMysteryShopPush(offer, defaultFlags);
+    assert.match(push.content, /艾草种子 x8/, '必须写明买了什么');
+    assert.match(push.content, new RegExp(`花费 .*金币`), '必须写明花了多少');
+
+    // 显式关闭才允许静默。
+    const offFlags = resolveMysteryShopPushFlags(
+        decision, true, { ...bare, mystery_shop_purchase_notify: false }, state,
+    );
+    assert.equal(offFlags.purchase, false);
+});
+
+test('到货与购买在同一轮只产生一条消息，不重复推送', async () => {
+    const state = createMysteryShopAutoState();
+    const offer = shop();
+    const auto = automation({
+        mystery_shop_auto_buy: true,
+        mystery_shop_arrival_notify: true,
+        mystery_shop_purchase_notify: true,
+    });
+    const first = await checkMysteryShopTick({
+        getAutomation: () => auto,
+        getShop: async () => offer,
+        buy: async () => ({ ok: true }),
+        state,
+    });
+    // 同一次到货只发一条合并消息，标题说明已买、内容含商品与价格。
+    assert.equal(first.push.title, '神秘商人已自动购买');
+    assert.equal((first.push.title.match(/神秘商人/g) || []).length, 1);
+    assert.match(first.push.content, /到货 艾草种子 x8/);
+
+    // 同一商人窗口内再次检查不再推送（到货和购买都已记录）。
+    const second = await checkMysteryShopTick({
+        getAutomation: () => auto,
+        getShop: async () => offer,
+        buy: async () => ({ ok: true }),
+        state,
+    });
+    assert.equal(second.push, undefined, '同一窗口内不得重复推送');
 });

@@ -23,7 +23,7 @@ const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/s
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
 const { startTravelTimer } = require('../services/travel-auto');
-const { isRareShopAutomationEnabled } = require('../services/rare-shop-auto');
+const { isRareShopWatchEnabled } = require('../services/rare-shop-auto');
 const { resetSessionGains, recordOperation, initStatsWithPersistence, saveStats } = require('../services/stats');
 const { ATTRIBUTION_LOGIN_SYNC, observeBalance: observeLedgerBalance } = require('../services/currency-ledger');
 const { initStatusBar, setStatusPlatform, statusData } = require('../services/status');
@@ -491,6 +491,7 @@ function stopMysteryShopTimer(): void {
     workerScheduler.clear('mystery_shop_initial');
     workerScheduler.clear('mystery_shop_interval');
     workerScheduler.clear('mystery_shop_after_save');
+    workerScheduler.clear('mystery_shop_next');
 }
 
 
@@ -537,61 +538,94 @@ async function runStartupSequence(canContinue: () => boolean = () => session.log
     }
 }
 
-function runMysteryShopTick(): Promise<void> {
-    if (!session.loginReady) return Promise.resolve();
+async function runMysteryShopTick(): Promise<any> {
+    if (!session.loginReady) return null;
     const {
         isMysteryShopWatchEnabled,
         checkMysteryShopTick,
     } = require('../services/mystery-shop-auto');
-    if (!isMysteryShopWatchEnabled(getAutomation())) return Promise.resolve();
-    return checkMysteryShopTick().then((result: any) => {
-        if (result?.push?.title && result?.push?.content) {
-            sendToMaster({ type: 'push_notify', title: result.push.title, content: result.push.content });
+    if (!isMysteryShopWatchEnabled(getAutomation())) return null;
+    const result = await checkMysteryShopTick();
+    if (result?.push?.title && result?.push?.content) {
+        sendToMaster({ type: 'push_notify', title: result.push.title, content: result.push.content });
+    }
+    return result;
+}
+
+function scheduleMysteryShopCheck(delayMs: number): void {
+    const {
+        isMysteryShopWatchEnabled,
+        mysteryShopNextCheckDelay,
+    } = require('../services/mystery-shop-auto');
+    workerScheduler.clear('mystery_shop_next');
+    if (!session.loginReady || !isMysteryShopWatchEnabled(getAutomation())) return;
+
+    workerScheduler.setTimeoutTask('mystery_shop_next', Math.max(0, delayMs), async () => {
+        if (!session.loginReady || !isMysteryShopWatchEnabled(getAutomation())) return;
+        let result: any = null;
+        try {
+            result = await runExclusiveAutomationTask('mystery_shop', runMysteryShopTick);
+        } catch (error: any) {
+            logWarn('商城', `神秘商人定时检查失败: ${error.message}`, {
+                module: 'shop', event: '神秘商人刷新提醒', result: 'error',
+            });
         }
+        if (!session.loginReady || !isMysteryShopWatchEnabled(getAutomation())) return;
+        scheduleMysteryShopCheck(mysteryShopNextCheckDelay(result));
     });
 }
 
 function startMysteryShopTimer(): void {
-    const {
-        isMysteryShopWatchEnabled,
-        AUTO_BUY_CHECK_INTERVAL_MS,
-    } = require('../services/mystery-shop-auto');
+    const { isMysteryShopWatchEnabled } = require('../services/mystery-shop-auto');
     stopMysteryShopTimer();
     if (!session.loginReady || !isMysteryShopWatchEnabled(getAutomation())) return;
-    // runImmediately: 定时器默认要等满一个完整间隔(2h)才首次执行，
-    // 且每次保存配置都会 stop+start 重置倒计时 —— 导致用户刚打开自动购买开关后，
-    // 商人可能已过期后端都还没检查过一次。改为注册后立即检查一次。
-    // 检查走 runExclusiveAutomationTask 串行队列，不会与农场/好友任务并发。
-    workerScheduler.setIntervalTask('mystery_shop_interval', AUTO_BUY_CHECK_INTERVAL_MS, () => {
-        runExclusiveAutomationTask('mystery_shop', runMysteryShopTick).catch(() => null);
-    }, { runImmediately: true });
+    // 先立即建立当前商人基线；活跃时之后等到 expire_time 再查，未活跃时才用 2 小时兜底。
+    scheduleMysteryShopCheck(0);
 }
 
 function stopRareShopTimer(): void {
     workerScheduler.clear('rare_shop_interval');
     workerScheduler.clear('rare_shop_after_save');
+    workerScheduler.clear('rare_shop_next');
 }
 
-function runRareShopTick(): Promise<void> {
-    if (!session.loginReady) return Promise.resolve();
+async function runRareShopTick(): Promise<any> {
+    if (!session.loginReady) return null;
     const { checkRareShopTick } = require('../services/rare-shop-auto');
-    if (!isRareShopAutomationEnabled(getAutomation())) return Promise.resolve();
-    return checkRareShopTick().then((result: any) => {
-        if (result?.push?.title && result?.push?.content) {
-            sendToMaster({ type: 'push_notify', title: result.push.title, content: result.push.content });
+    if (!isRareShopWatchEnabled(getAutomation())) return null;
+    const result = await checkRareShopTick();
+    if (result?.push?.title && result?.push?.content) {
+        sendToMaster({ type: 'push_notify', title: result.push.title, content: result.push.content });
+    }
+    return result;
+}
+
+function scheduleRareShopCheck(delayMs: number): void {
+    const { isRareShopWatchEnabled, rareShopNextCheckDelay } = require('../services/rare-shop-auto');
+    workerScheduler.clear('rare_shop_next');
+    if (!session.loginReady || !isRareShopWatchEnabled(getAutomation())) return;
+
+    workerScheduler.setTimeoutTask('rare_shop_next', Math.max(0, delayMs), async () => {
+        if (!session.loginReady || !isRareShopWatchEnabled(getAutomation())) return;
+        let result: any = null;
+        try {
+            result = await runExclusiveAutomationTask('rare_shop', runRareShopTick);
+        } catch (error: any) {
+            logWarn('商城', `稀有商店定时检查失败: ${error.message}`, {
+                module: 'shop', event: '稀有商店刷新提醒', result: 'error',
+            });
         }
+        if (!session.loginReady || !isRareShopWatchEnabled(getAutomation())) return;
+        scheduleRareShopCheck(rareShopNextCheckDelay(result));
     });
 }
 
 function startRareShopTimer(): void {
-    const { RARE_SHOP_CHECK_INTERVAL_MS } = require('../services/rare-shop-auto');
     stopRareShopTimer();
-    if (!session.loginReady || !isRareShopAutomationEnabled(getAutomation())) return;
-    // 稀有商店每 30 分钟检查一次；首次注册后立即检查，避免开启开关后要等半小时。
-    // 每日是否已刷新由 rare-shop-auto 的日期状态控制，不会重复看广告。
-    workerScheduler.setIntervalTask('rare_shop_interval', RARE_SHOP_CHECK_INTERVAL_MS, () => {
-        runExclusiveAutomationTask('rare_shop', runRareShopTick).catch(() => null);
-    }, { runImmediately: true });
+    if (!session.loginReady || !isRareShopWatchEnabled(getAutomation())) return;
+    // 首次立即读取 next_refresh_time；之后只在协议给出的轮换时刻后检查，
+    // 字段缺失或读取失败才使用 6 小时退避，不再固定每 30 分钟请求一次。
+    scheduleRareShopCheck(0);
 }
 
 // 节令窗口通常 6~7 天，半小时查一次足够；开启后先等 20 秒，让登录序列把场景稳定下来。
@@ -784,10 +818,19 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
                 });
             }
 
+            // start*ShopTimer() 内部会 clear + 立即查一次，这里不要再补第二次排程，
+            // 否则同一个 tick 会被排两遍、后一次把前一次顶掉。
             startMysteryShopTimer();
             startRareShopTimer();
             startCloseFriendTimer();
             startSolarTermClaimTimer();
+            // 上面已无条件重排过货架检查；这里只在商城相关开关真的变化时才额外记一条日志，
+            // 便于排查「开关开了但没查」的问题，也避免引入第二次排程。
+            if (require('../services/rare-shop-auto').rareShopConfigChanged(prevAuto, nextAuto)) {
+                log('商城', '稀有商店配置已变化，货架检查已按新开关重排', {
+                    module: 'shop', event: '稀有商店自动化', result: 'success',
+                });
+            }
             if (!!prevAuto?.star_solar_claim !== !!nextAuto?.star_solar_claim) {
                 // 刚打开就查一次：节令窗口只有几天，不该为了等一个半小时的间隔错过可领的。
                 workerScheduler.setTimeoutTask('solar_term_claim_after_save', 800, () => {
@@ -804,13 +847,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
                     runExclusiveAutomationTask('close_friend', runCloseFriendTick).catch(() => null);
                 });
             }
-            if (require('../services/rare-shop-auto').rareShopConfigChanged(prevAuto, nextAuto)) {
-                workerScheduler.setTimeoutTask('rare_shop_after_save', 800, () => {
-                    if (!session.loginReady || !isRareShopAutomationEnabled(getAutomation())) return;
-                    runExclusiveAutomationTask('rare_shop', runRareShopTick).catch(() => null);
-                });
-            }
-                startTravelTimer(workerScheduler, () => session.loginReady);
+            startTravelTimer(workerScheduler, () => session.loginReady);
         }
     }
 

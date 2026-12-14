@@ -246,6 +246,219 @@ test('每日自动化：按剩余颗数买整格，余额不足时按余额压�
     assert.equal(result.bought.length, 2);
 });
 
+test('刷新身份忽略剩余库存，但包含轮换时间和商品变化', () => {
+    const base = {
+        nextRefreshTime: 1796572800000,
+        goods: [
+            { index: 1, remaining: 3, reward: { id: 21353 }, price: { id: 1001, count: 40000 } },
+            { index: 2, remaining: 7, reward: { id: 20129 }, price: { id: 1001, count: 20000 } },
+        ],
+    };
+    const afterBuy = {
+        ...base,
+        goods: base.goods.map(item => ({ ...item, remaining: Math.max(0, item.remaining - 1) })),
+    };
+    const rotated = {
+        ...base,
+        nextRefreshTime: base.nextRefreshTime + 86400000,
+    };
+    const changedGoods = {
+        ...base,
+        goods: [
+            base.goods[0],
+            { ...base.goods[1], reward: { id: 20264 } },
+        ],
+    };
+    assert.equal(rareAuto.rareShopRefreshKey(base), rareAuto.rareShopRefreshKey(afterBuy));
+    assert.notEqual(rareAuto.rareShopRefreshKey(base), rareAuto.rareShopRefreshKey(rotated));
+    assert.notEqual(rareAuto.rareShopRefreshKey(base), rareAuto.rareShopRefreshKey(changedGoods));
+});
+
+test('稀有商店刷新提醒首次只建基线，轮换后推送一次且重启后不重复', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const filePath = path.join(os.tmpdir(), `rare-shop-notify-${process.pid}-${Date.now()}.json`);
+    const baseShop = {
+        nextRefreshTime: 1796572800000,
+        goods: [
+            {
+                index: 1,
+                remaining: 3,
+                totalLimit: 3,
+                reward: { id: 21353, name: '紫薇种子', count: 1 },
+                price: { id: 1001, name: '金币', count: 40000, balance: 1000000 },
+                available: true,
+                affordable: true,
+            },
+        ],
+    };
+    const automation = {
+        rare_shop_auto_refresh: false,
+        rare_shop_refresh_notify: true,
+        rare_shop_allow_gold: true,
+        rare_shop_allow_diamond: false,
+    };
+    let shop = baseShop;
+    const run = () => rareAuto.checkRareShopTick({
+        automation,
+        accountId: 'test',
+        filePath,
+        getShop: async () => shop,
+    });
+
+    const first = await run();
+    assert.equal(first.push, null, '开启提醒时看到的旧货架不能误报为刚刷新');
+
+    shop = {
+        ...baseShop,
+        goods: [{ ...baseShop.goods[0], remaining: 2 }],
+    };
+    const purchaseOnly = await run();
+    assert.equal(purchaseOnly.push, null, '购买导致的剩余库存变化不是刷新');
+
+    shop = {
+        nextRefreshTime: baseShop.nextRefreshTime + 86400000,
+        goods: [{
+            index: 1,
+            remaining: 5,
+            totalLimit: 5,
+            reward: { id: 20264, name: '帝王血种子', count: 1 },
+            price: { id: 1001, name: '金币', count: 20000, balance: 1000000 },
+            available: true,
+            affordable: true,
+        }],
+    };
+    const refreshed = await run();
+    assert.equal(refreshed.push?.title, '稀有商店已刷新');
+    assert.match(refreshed.push?.content || '', /帝王血种子/);
+    assert.match(refreshed.push?.content || '', /20,000 金币/);
+
+    const repeated = await run();
+    assert.equal(repeated.push, null, '同一货架不能重复推送');
+
+    const saved = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    assert.equal(saved.test.lastRefreshKey, rareAuto.rareShopRefreshKey(shop));
+    fs.rmSync(filePath, { force: true });
+});
+
+test('自动购买开关独立于广告刷新，并沿用金币/钻石限制', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const { getSystemDateKey } = require('../dist/utils/utils');
+    const filePath = path.join(os.tmpdir(), `rare-shop-buy-only-${process.pid}-${Date.now()}.json`);
+    fs.writeFileSync(filePath, JSON.stringify({
+        test: { date: getSystemDateKey(), refreshed: true, refreshedAt: Date.now(), bought: [] },
+    }));
+    const shop = {
+        nextRefreshTime: Date.now() + 24 * 60 * 60 * 1000,
+        goods: [
+            { index: 1, remaining: 2, totalLimit: 2, reward: { id: 21353, name: '紫薇种子', count: 1 }, price: { id: 1001, name: '金币', count: 40000, balance: 100000 }, available: true, affordable: true },
+            { index: 2, remaining: 1, totalLimit: 1, reward: { id: 29003, name: '星语铃花种子', count: 1 }, price: { id: 1004, name: '钻石', count: 12, balance: 100 }, available: true, affordable: true },
+        ],
+    };
+    const calls = [];
+    const result = await rareAuto.checkRareShopTick({
+        automation: {
+            rare_shop_auto_refresh: false,
+            rare_shop_auto_buy: true,
+            rare_shop_allow_gold: true,
+            rare_shop_allow_diamond: false,
+        },
+        accountId: 'test',
+        filePath,
+        getShop: async () => shop,
+        buy: async (index, count) => {
+            calls.push([index, count]);
+            return { purchase: { reward: { name: '种子', count } } };
+        },
+    });
+    fs.rmSync(filePath, { force: true });
+    assert.equal(result.refreshed, false);
+    assert.deepEqual(calls, [[1, 2]], '默认只买金币货架，钻石货架必须显式允许');
+    assert.equal(result.bought.length, 1);
+});
+
+test('只有自动购买开启时也启用后台监听，但不会触发广告刷新', () => {
+    const auto = {
+        rare_shop_auto_refresh: false,
+        rare_shop_auto_buy: true,
+        rare_shop_allow_gold: true,
+        rare_shop_allow_diamond: false,
+    };
+    assert.equal(rareAuto.isRareShopWatchEnabled(auto), true);
+    assert.equal(rareAuto.isRareShopAutomationEnabled(auto), false);
+    assert.equal(rareAuto.isRareShopAutoBuyEnabled(auto), true);
+    const decision = rareAuto.decideRareShopTick({
+        goods: [{ index: 1, remaining: 1, reward: { id: 21353 }, price: { id: 1001, count: 40000 }, available: true, affordable: true }],
+    }, auto, rareAuto.emptyState(), '2026-12-14');
+    assert.equal(decision.shouldRefresh, false);
+    assert.deepEqual(decision.buyCandidates.map(item => item.index), [1]);
+});
+test('稀有商店按协议轮换时间排程，字段缺失时才六小时退避', () => {
+    const now = 1_700_000_000_000;
+    const nextRefreshTime = now + 8 * 60 * 60 * 1000;
+    assert.equal(
+        rareAuto.rareShopNextCheckDelay({ nextRefreshTime }, now),
+        8 * 60 * 60 * 1000 + rareAuto.RARE_SHOP_REFRESH_GRACE_MS,
+    );
+    assert.equal(
+        rareAuto.rareShopNextCheckDelay({}, now),
+        rareAuto.RARE_SHOP_RETRY_INTERVAL_MS,
+    );
+    assert.equal(rareAuto.RARE_SHOP_RETRY_INTERVAL_MS, 6 * 60 * 60 * 1000);
+});
+
+test('轮换时刻已到但服务端未换架时快速复查，不直接退避六小时', () => {
+    const now = 1_700_000_000_000;
+    const justOverdue = now - 5 * 60 * 1000;
+    assert.equal(
+        rareAuto.rareShopNextCheckDelay({ nextRefreshTime: justOverdue }, now),
+        rareAuto.RARE_SHOP_ROTATION_RECHECK_MS,
+        '刚过轮换时刻应复查，而不是等到六小时后',
+    );
+    assert.ok(
+        rareAuto.rareShopNextCheckDelay({ nextRefreshTime: justOverdue }, now) < rareAuto.RARE_SHOP_RETRY_INTERVAL_MS,
+    );
+
+    // 复查窗口内持续复查。
+    const insideWindow = now - (rareAuto.RARE_SHOP_ROTATION_RECHECK_WINDOW_MS - 60_000);
+    assert.equal(
+        rareAuto.rareShopNextCheckDelay({ nextRefreshTime: insideWindow }, now),
+        rareAuto.RARE_SHOP_ROTATION_RECHECK_MS,
+    );
+
+    // 超过窗口说明整轮已错过，转低频兜底。
+    const beyondWindow = now - (rareAuto.RARE_SHOP_ROTATION_RECHECK_WINDOW_MS + 60_000);
+    assert.equal(
+        rareAuto.rareShopNextCheckDelay({ nextRefreshTime: beyondWindow }, now),
+        rareAuto.RARE_SHOP_RETRY_INTERVAL_MS,
+    );
+});
+
+test('推送价格用固定千分位，不随运行时 locale 漂移', () => {
+    assert.equal(rareAuto.formatPriceLabel(20000), '20,000');
+    assert.equal(rareAuto.formatPriceLabel(1000), '1,000');
+    assert.equal(rareAuto.formatPriceLabel(999), '999');
+    assert.equal(rareAuto.formatPriceLabel(0), '0');
+    assert.equal(rareAuto.formatPriceLabel(1234567), '1,234,567');
+    assert.equal(rareAuto.formatPriceLabel(-5), '0', '负数价格按 0 处理');
+    assert.equal(rareAuto.formatPriceLabel(undefined), '0');
+
+    const push = rareAuto.buildRareShopRefreshPush({
+        goods: [{ index: 1, reward: { id: 21353, name: '紫薇种子' }, price: { id: 1001, name: '金币', count: 40000 } }],
+    });
+    assert.match(push.content, /40,000 金币/, '推送文案必须和固定千分位一致，不受 ICU locale 影响');
+});
+
+test('通知开关会启用稀有商店监听并纳入配置变更检测', () => {
+    assert.equal(rareAuto.isRareShopWatchEnabled({}), false);
+    assert.equal(rareAuto.isRareShopWatchEnabled({ rare_shop_refresh_notify: true }), true);
+    assert.equal(rareAuto.isRareShopWatchEnabled({ rare_shop_auto_refresh: true }), true);
+    assert.equal(
+        rareAuto.rareShopConfigChanged({}, { rare_shop_refresh_notify: true }),
+        true,
+    );
+});
 test('稀有商店从协议到路由、worker 与前端设置完整接线', () => {
     const fs = require('node:fs');
     const ROOT = path.resolve(__dirname, '..', '..');
@@ -274,5 +487,83 @@ test('稀有商店从协议到路由、worker 与前端设置完整接线', () =
     assert.match(read('core/src/core/worker.ts'), /startRareShopTimer\(\)/);
     assert.match(read('core/src/core/worker.ts'), /rareShopConfigChanged\(prevAuto, nextAuto\)/);
     assert.match(read('core/src/config/account-config-rules.ts'), /rare_shop_auto_refresh: false/);
+    assert.match(read('core/src/config/account-config-rules.ts'), /rare_shop_auto_buy: false/);
+    assert.match(read('core/src/config/account-config-rules.ts'), /rare_shop_refresh_notify: false/);
     assert.match(read('core/src/types/config.ts'), /rare_shop_allow_diamond: boolean/);
+    assert.match(read('core/src/types/config.ts'), /rare_shop_auto_buy: boolean/);
+    assert.match(read('core/src/types/config.ts'), /rare_shop_refresh_notify: boolean/);
+    assert.match(read('core/src/core/worker.ts'), /isRareShopWatchEnabled/);
+    assert.match(read('core/src/core/worker.ts'), /scheduleRareShopCheck/);
+    assert.match(read('core/src/core/worker.ts'), /rareShopNextCheckDelay/);
+    assert.match(read('core/src/core/worker.ts'), /'rare_shop_next'/);
+    assert.doesNotMatch(read('core/src/core/worker.ts'), /setIntervalTask\('rare_shop_interval'/);
+});
+
+test('自动购买结果必须说明买了什么、花了多少，默认不被静默', () => {
+    const bought = [{
+        slot: { index: 1, reward: { id: 21353, name: '紫薇种子' }, price: { id: 1001, count: 40000, name: '金币' } },
+        result: { purchase: { reward: { name: '紫薇种子', count: 2 }, cost: { name: '金币', count: 80000 } } },
+    }];
+    const push = rareAuto.buildRareShopPurchasePush(bought);
+    assert.equal(push.title, '稀有商店已自动购买');
+    assert.match(push.content, /紫薇种子 x2/, '必须写明买了什么');
+    assert.match(push.content, /80,000 金币/, '必须写明花了多少');
+    assert.match(push.content, /合计花费/, '多件成交要给合计');
+
+    // 没有成交就不该产生购买推送。
+    assert.equal(rareAuto.buildRareShopPurchasePush([]), null);
+    assert.equal(rareAuto.buildRareShopPurchasePush(null), null);
+});
+
+test('刷新与购买合并成一条，商品名不重复出现', () => {
+    const bought = [{
+        slot: { index: 1, reward: { id: 21353, name: '紫薇种子' }, price: { id: 1001, count: 40000, name: '金币' } },
+        result: { purchase: { reward: { name: '紫薇种子', count: 2 }, cost: { name: '金币', count: 80000 } } },
+    }];
+    const shop = {
+        nextRefreshTime: 1796572800000,
+        goods: [{ index: 1, remaining: 2, reward: { id: 21353, name: '紫薇种子' }, price: { id: 1001, name: '金币', count: 40000 } }],
+    };
+    const counts = new Map([[1, 2]]);
+    const refreshPush = rareAuto.buildRareShopRefreshPush(shop, counts);
+    assert.match(refreshPush.content, /已买 x2/, '已成交的货格就地标注');
+
+    const merged = rareAuto.mergeRareShopPushes(refreshPush, rareAuto.buildRareShopPurchasePush(bought), bought);
+    assert.equal(merged.title, '稀有商店已刷新并自动购买');
+    // 商品名只应出现在「当前货架」那一处，购买段落不再重复列一遍。
+    assert.equal((merged.content.match(/紫薇种子/g) || []).length, 1, '合并后商品名不得重复');
+    assert.match(merged.content, /合计花费 80,000 金币/);
+});
+
+test('换架后必须清空已买记录，否则新货架的同类商品永远不会被买', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const filePath = path.join(os.tmpdir(), `rare-shop-reset-${process.pid}-${Date.now()}.json`);
+    const goods = () => ([
+        { index: 1, remaining: 2, totalLimit: 2, reward: { id: 21353, name: '紫薇种子', count: 1 }, price: { id: 1001, name: '金币', count: 40000, balance: 1e9 }, available: true, affordable: true },
+    ]);
+    const auto = { rare_shop_auto_buy: true, rare_shop_allow_gold: true };
+    let shop = { nextRefreshTime: 1000, goods: goods() };
+    const calls = [];
+    const opts = () => ({
+        automation: auto, accountId: 'test', filePath,
+        getShop: async () => shop,
+        buy: async (index, count) => {
+            calls.push([index, count]);
+            return { purchase: { reward: { name: '紫薇种子', count }, cost: { name: '金币', count: count * 40000 } } };
+        },
+    });
+
+    await rareAuto.checkRareShopTick(opts());
+    assert.equal(calls.length, 1, '首轮买一次');
+
+    // 同一货架再查，不应重复购买。
+    await rareAuto.checkRareShopTick(opts());
+    assert.equal(calls.length, 1, '同一货架不重复买');
+
+    // 服务端轮换到新货架：同 index、同商品、同单价也必须重新可买。
+    shop = { nextRefreshTime: 2000, goods: goods() };
+    await rareAuto.checkRareShopTick(opts());
+    assert.equal(calls.length, 2, '换架后同类商品必须重新购买');
+    fs.rmSync(filePath, { force: true });
 });

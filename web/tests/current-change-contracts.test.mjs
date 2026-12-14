@@ -11,9 +11,10 @@ function read(relative) {
   return fs.readFileSync(path.join(ROOT, relative), 'utf8')
 }
 
-test('离线设置最终文案、顺序与错误状态接线', () => {
+test('通知与离线页签最终文案、顺序与错误状态接线', () => {
   const settings = read('web/src/views/Settings.vue')
-  assert.match(settings, /label:\s*'离线设置'/)
+  // 该页签现在同时承载事件推送渠道与下线提醒，标题与页签都改名为「通知与离线」。
+  assert.match(settings, /label:\s*'通知与离线'/)
   assert.match(settings, /保存离线设置/)
   assert.match(settings, /wxKickoutReloginError/)
   const offline = settings.indexOf('<OfflineReminderCard')

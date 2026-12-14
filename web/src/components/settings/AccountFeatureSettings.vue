@@ -14,7 +14,7 @@ import { useRanchStore } from '@/stores/ranch'
 import { useFriendStore } from '@/stores/friend'
 import { isRanchFeedStage, isRanchSwitchDefaultOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal } from '@/utils/ranch'
 
-type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'activity' | 'ranch'
+type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'rare-shop' | 'shop-notifications' | 'activity' | 'ranch'
 
 const props = defineProps<{
   currentAccountName: string | null
@@ -117,6 +117,8 @@ const moduleInfo: Record<ModuleKey, { title: string, description: string, icon: 
   friends: { title: '好友', description: '帮助、捣乱和好友申请', icon: 'i-carbon-user-multiple', image: '/game-config/module_icons/friends-friendship.png', tone: 'sky' },
   steal: { title: '偷菜', description: '偷菜对象、成熟后延迟与好友间隔', icon: 'i-carbon-crop-health', image: '/game-config/module_icons/steal.png', tone: 'lime' },
   merchant: { title: '神秘商人', description: '商品购买和货币范围', icon: 'i-carbon-store', image: '/game-config/module_icons/merchant.png', tone: 'orange' },
+  'rare-shop': { title: '稀有商店', description: '稀有种子自动购买与货币范围', icon: 'i-carbon-store', image: '', tone: 'amber' },
+  'shop-notifications': { title: '商城提醒', description: '稀有商店与神秘商人刷新推送', icon: 'i-carbon-notification', image: '', tone: 'cyan' },
   activity: { title: '日常与活动', description: '日常任务、活动奖励和活动道具', icon: 'i-carbon-events', image: '/game-config/module_icons/activity-task.png', tone: 'violet' },
   ranch: { title: '牧场', description: '栏舍养殖、牧草罐头、好友牧场与每日奖励', icon: 'i-carbon-wheat', image: '/game-config/module_icons/ranch.png', tone: 'lime' },
 }
@@ -212,10 +214,29 @@ function summaryTags(key: ModuleKey) {
       automation.value.automation.mystery_shop_allow_gold && '金币',
       automation.value.automation.mystery_shop_allow_coupon && '点券',
       automation.value.automation.mystery_shop_allow_gold_bean && '金豆豆',
+      automation.value.automation.mystery_shop_allow_diamond === true && '钻石',
     ].filter(Boolean)
     return [
       automation.value.automation.mystery_shop_auto_buy ? '自动购买' : '未开启购买',
       currencies.join('、') || '未选货币',
+    ]
+  }
+  if (key === 'rare-shop') {
+    const currencies = [
+      automation.value.automation.rare_shop_allow_gold !== false && '金币',
+      automation.value.automation.rare_shop_allow_diamond === true && '钻石',
+    ].filter(Boolean)
+    return [
+      automation.value.automation.rare_shop_auto_buy ? '自动购买' : '未开启购买',
+      // 本项目拿不到广告回执，广告换架恒失败；开启它只为连带开启"换架后购买"，必须如实标注。
+      automation.value.automation.rare_shop_auto_refresh ? '换架后自动购买' : '仅手动购买',
+      currencies.join('、') || '未选货币',
+    ]
+  }
+  if (key === 'shop-notifications') {
+    return [
+      automation.value.automation.mystery_shop_arrival_notify ? '神秘商人刷新提醒' : '神秘商人提醒关闭',
+      automation.value.automation.rare_shop_refresh_notify ? '稀有商店刷新提醒' : '稀有商店提醒关闭',
     ]
   }
   if (key === 'ranch') {
@@ -253,6 +274,11 @@ function moduleEnabled(key: ModuleKey) {
     return automation.value.automation.friend && automation.value.automation.friend_steal
   if (key === 'merchant')
     return automation.value.automation.mystery_shop_auto_buy
+  if (key === 'rare-shop')
+    return automation.value.automation.rare_shop_auto_buy
+  if (key === 'shop-notifications')
+    return automation.value.automation.mystery_shop_arrival_notify === true
+      || automation.value.automation.rare_shop_refresh_notify === true
   if (key === 'ranch')
     return ranchEnabledCount.value > 0
   return activityEnabledCount.value > 0 || automation.value.automation.task
@@ -275,6 +301,13 @@ function setModuleEnabled(key: ModuleKey, enabled: boolean) {
   }
   else if (key === 'merchant') {
     automation.value.automation.mystery_shop_auto_buy = enabled
+  }
+  else if (key === 'rare-shop') {
+    automation.value.automation.rare_shop_auto_buy = enabled
+  }
+  else if (key === 'shop-notifications') {
+    automation.value.automation.mystery_shop_arrival_notify = enabled
+    automation.value.automation.rare_shop_refresh_notify = enabled
   }
   else if (key === 'ranch') {
     // 后端没有牧场总开关：关闭即清掉全部牧场动作，开启只恢复服务端默认动作。
@@ -844,10 +877,120 @@ watch(() => props.currentAccountId, loadQixiFriends)
                   <div class="mb-2 text-sm text-gray-700 font-medium dark:text-gray-300">
                     允许使用的货币
                   </div>
-                  <div class="grid gap-3 sm:grid-cols-3">
+                  <div class="grid gap-3 sm:grid-cols-2">
                     <BaseSwitch v-model="automation.automation.mystery_shop_allow_gold" label="金币" />
                     <BaseSwitch v-model="automation.automation.mystery_shop_allow_coupon" label="点券" />
                     <BaseSwitch v-model="automation.automation.mystery_shop_allow_gold_bean" label="金豆豆" />
+                    <BaseSwitch v-model="automation.automation.mystery_shop_allow_diamond" label="钻石" />
+                  </div>
+                </div>
+                <div class="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+                  点券、金豆豆和钻石默认关闭；神秘商人以哪种货币定价，就需要对应开关为开启状态才会自动购买。
+                </div>
+                <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-lg p-3 dark:border-gray-700">
+                  <div class="min-w-0">
+                    <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
+                      购买结果通知
+                    </div>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      自动购买成交后推送买了什么、花了多少，默认开启。关掉后自动购买仍会执行，只是不再发消息。
+                    </p>
+                  </div>
+                  <BaseSwitch v-model="automation.automation.mystery_shop_purchase_notify" />
+                </div>
+              </section>
+            </div>
+
+            <div v-else-if="activeModule === 'rare-shop'" class="space-y-4">
+              <section class="border border-gray-100 rounded-lg p-4 space-y-4 dark:border-gray-700">
+                <div>
+                  <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
+                    稀有种子自动购买
+                  </div>
+                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    官方商店每周一、周五刷新，随机上架稀有、珍品、天工品质种子。开启右上角总开关后，会按允许的货币购买当前可买货架；余额不足、售罄或价格变化时由后端拒绝，不会绕过校验。
+                  </p>
+                </div>
+                <div class="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+                  自动购买会按每格剩余库存下单，请先确认金币/钻石范围。钻石默认关闭。
+                </div>
+                <div>
+                  <div class="mb-2 text-sm text-gray-700 font-medium dark:text-gray-300">
+                    允许使用的货币
+                  </div>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <BaseSwitch v-model="automation.automation.rare_shop_allow_gold" label="金币" />
+                    <BaseSwitch v-model="automation.automation.rare_shop_allow_diamond" label="钻石" />
+                  </div>
+                </div>
+                <div class="border-t border-gray-100 pt-3 space-y-3 dark:border-gray-700">
+                  <div class="rounded-lg bg-red-50 p-3 text-xs text-red-800 dark:bg-red-900/20 dark:text-red-200">
+                    本项目是纯协议客户端，拿不到广告平台回执，<strong>无法自动看广告换架</strong>，开关打开后每天只会尝试一次并直接跳过。货架轮换依赖官方每周一、周五的定时刷新，请用上面的「稀有商店刷新」推送得知新货架后手动购买。
+                  </div>
+                  <div class="flex items-start justify-between gap-4">
+                    <div class="min-w-0">
+                      <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
+                        换架后自动购买
+                      </div>
+                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        这个开关同时开启「看广告换架」和「换架后按货币范围自动购买」。换架成功就会立刻花钱买种子；对金币敏感建议<strong>不要开启</strong>，改用「稀有商店刷新」推送后手动挑选。
+                      </p>
+                    </div>
+                    <BaseSwitch v-model="automation.automation.rare_shop_auto_refresh" />
+                  </div>
+                  <div class="flex items-center justify-between gap-4">
+                    <div class="min-w-0">
+                      <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
+                        购买结果通知
+                      </div>
+                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        自动购买成交后推送买了什么、花了多少，默认开启。与刷新推送同轮发生时只合并成一条消息。
+                      </p>
+                    </div>
+                    <BaseSwitch v-model="automation.automation.rare_shop_purchase_notify" />
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <div v-else-if="activeModule === 'shop-notifications'" class="space-y-4">
+              <section class="border border-gray-100 rounded-lg p-4 space-y-4 dark:border-gray-700">
+                <div>
+                  <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
+                    商城刷新推送
+                  </div>
+                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    使用「设置 → 通知与离线」中已经配置好的事件推送渠道。这里只控制是否推送，不会自动购买。
+                  </p>
+                </div>
+
+                <div class="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200">
+                  本项目无法自动看广告换架，因此「只收推送、手动购买」是金币敏感账号的推荐玩法：开启下面的稀有商店刷新推送，收到提醒后到「商城 → 稀有商店」自己挑商品下单，全程不消耗金币除非你主动买。
+                </div>
+
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-lg p-3 dark:border-gray-700">
+                    <div class="min-w-0">
+                      <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
+                        稀有商店刷新
+                      </div>
+                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        四格货架轮换或商品变化时通过推送渠道提醒。
+                      </p>
+                    </div>
+                    <BaseSwitch v-model="automation.automation.rare_shop_refresh_notify" />
+                  </div>
+
+                  <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-lg p-3 dark:border-gray-700">
+                    <div class="min-w-0">
+                      <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
+                        神秘商人刷新
+                      </div>
+                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        神秘商人出现新商品时通过推送渠道提醒。
+                      </p>
+                    </div>
+                    <BaseSwitch v-model="automation.automation.mystery_shop_arrival_notify" />
                   </div>
                 </div>
               </section>

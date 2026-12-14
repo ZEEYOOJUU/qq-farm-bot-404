@@ -112,5 +112,6 @@ test('稀有商店自动化默认保守：默认关闭，金币可用、钻石�
     assert.equal(automation.rare_shop_auto_refresh, false);
     assert.equal(automation.rare_shop_allow_gold, true);
     assert.equal(automation.rare_shop_allow_diamond, false);
-    assert.equal(automation.rare_shop_purchase_notify, false);
+    // 自动购买是花钱动作，成交后默认必须告知；行敏感用户可显式关闭。
+    assert.equal(automation.rare_shop_purchase_notify, true);
 });

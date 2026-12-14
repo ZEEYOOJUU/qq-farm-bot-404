@@ -51,8 +51,17 @@ const MAX_QUERY_LIMIT = 500;
  * 不可能引起货币变化的方法：只读查询、心跳、上报、标记已读、设置与清除标记。
  * `AntiData` 是 ACE 心跳，`Mark*` / `Set*` / `Clear*` / `Report*` / `Refresh*` 都是纯状态写入，
  * 都不能拿来解释余额变化——把它们当变动原因只会让流水页出现与实际无关的条目。
+ *
+ * 例外逐条登记在 MONETARY_METHOD_EXCEPTIONS：稀有商店的 `RefreshShopBuy` 虽然以 `Refresh`
+ * 开头，却是真正扣金币/钻石的购买。被前缀误判成只读后，自动购买的扣费在流水里会降级成
+ * 「服务端推送（无对应请求）」，看起来像来路不明的支出。
  */
 const READ_ONLY_METHOD = /^(Get|All|Query|List|Fetch|Load|Check|Heartbeat|Sync|Ping|Bag|ShopInfo|TaskInfo|CareerInfoGet|AntiData|Mark|Set|Clear|Report|Refresh|ClientReport|Request)/;
+
+/** 名字像只读、实际会动货币的方法：前缀无法区分，只能显式列出。 */
+const MONETARY_METHOD_EXCEPTIONS = new Set<string>([
+    'RefreshShopBuy',
+]);
 
 const ATTRIBUTION_LOGIN_SYNC: LedgerAttribution = { key: 'login_sync', label: '登录校准（离线期间的变化）' };
 const ATTRIBUTION_BALANCE_REFRESH: LedgerAttribution = { key: 'balance_refresh', label: '余额刷新（未收到推送的变化）' };
@@ -150,6 +159,8 @@ const METHOD_LABELS: Record<string, string> = {
     'CollectionService.SwitchSceneDisplay': '更换展台藏品',
     // 商店
     'ShopService.RotationBuyGoods': '集市购买',
+    // 稀有商店：真购买，名字里的 Refresh 不能让它被当成只读查询。
+    'ShopService.RefreshShopBuy': '稀有商店购买',
     // 任务
     'TaskService.BatchClaimTaskReward': '批量任务奖励',
     // 道具与邮件
@@ -179,7 +190,10 @@ function isCurrency(value: unknown): value is LedgerCurrency {
 
 /** 是否为不可能引起货币变化的方法（只读查询、心跳、上报、标记已读等）。 */
 function isNonMonetaryMethod(methodName: string): boolean {
-    return READ_ONLY_METHOD.test(String(methodName || ''));
+    const method = String(methodName || '');
+    // 例外优先：名字像只读但真会扣钱的方法必须被当成写操作。
+    if (MONETARY_METHOD_EXCEPTIONS.has(method)) return false;
+    return READ_ONLY_METHOD.test(method);
 }
 
 /**

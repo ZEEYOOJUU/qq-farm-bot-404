@@ -226,6 +226,34 @@ test('只有只读请求与心跳时归为服务端推送，不暴露接口名',
     assert.equal(attribution.method, undefined);
 });
 
+test('稀有商店购买虽以 Refresh 开头，仍必须归因为写操作', () => {
+    // 回归：READ_ONLY_METHOD 的 Refresh 前缀会把真购买误判成只读查询，
+    // 导致自动购买扣的金币在流水里显示成「服务端推送（无对应请求）」。
+    const pending = [{ serviceName: 'gamepb.shoppb.ShopService', methodName: 'RefreshShopBuy', at: 1000 }];
+    const attribution = pickAttribution(pending, [], 1100);
+    assert.equal(attribution.key, 'ShopService.RefreshShopBuy');
+    assert.equal(attribution.label, '稀有商店购买');
+    assert.notEqual(attribution.key, 'server_push');
+
+    // 同批还挂着只读查询时，写操作仍要胜出。
+    const mixed = [
+        { serviceName: 'gamepb.shoppb.ShopService', methodName: 'RefreshShopInfo', at: 1005 },
+        { serviceName: 'gamepb.shoppb.ShopService', methodName: 'RefreshShopBuy', at: 1000 },
+    ];
+    assert.equal(pickAttribution(mixed, [], 1100).label, '稀有商店购买');
+});
+
+test('例外清单只放真写操作，其他 Refresh 前缀仍是只读', () => {
+    // RefreshShopInfo / RefreshVipInfo 都是纯查询，不能被例外清单顺带放行。
+    for (const [service, method] of [
+        ['gamepb.shoppb.ShopService', 'RefreshShopInfo'],
+        ['gamepb.qqvippb.QQVipService', 'RefreshVipInfo'],
+    ]) {
+        const attribution = pickAttribution([{ serviceName: service, methodName: method, at: 1000 }], [], 1100);
+        assert.equal(attribution.key, 'server_push', `${method} 应继续按只读处理`);
+    }
+});
+
 test('未登记的写方法给中文兜底，不再显示英文接口名', () => {
     assert.deepEqual(describeMethod('gamepb.ranchpb.RanchService', 'BuyAnimal'), {
         key: 'RanchService.BuyAnimal', label: '牧场操作', method: 'RanchService.BuyAnimal',

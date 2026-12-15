@@ -27,6 +27,7 @@ interface DataProviderOptions {
     onWxReloginConfigChanged?: () => void;
     getWxRecoveryStatus?: (accountId: string) => any;
     prepareAccountForStart?: (accountId: string, options?: any) => Promise<any | null>;
+    travelLinkage?: any;
 }
 
 function createDataProvider(options: DataProviderOptions) {
@@ -55,6 +56,7 @@ function createDataProvider(options: DataProviderOptions) {
         onWxReloginConfigChanged,
         getWxRecoveryStatus,
         prepareAccountForStart,
+        travelLinkage,
     } = options;
 
     // 启动/重启需要先异步换 Code；每次操作带序号，等待期间用户停止时迟到结果不得覆盖停止意图。
@@ -96,6 +98,11 @@ function createDataProvider(options: DataProviderOptions) {
 
     return {
         resolveAccountId: (accountRef: string) => resolveAccountRefId(accountRef),
+
+        // 宠物旅行联动是跨账号协调器，读写均经主进程统一调度，不复用普通旅行的自动任务状态。
+        get travelLinkageController() {
+            return travelLinkage || null;
+        },
 
         getStatus: (accountRef: string) => {
             const accountId = resolveAccountRefId(accountRef);

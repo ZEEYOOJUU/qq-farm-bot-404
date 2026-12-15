@@ -11,6 +11,8 @@ const { createRuntimeState } = require('./runtime-state');
 const { createWorkerManager } = require('./worker-manager');
 const { createWxKickoutRecoveryService } = require('./wx-kickout-recovery');
 const { createAccountStartupService } = require('./account-startup');
+const { createTravelLinkageCoordinator } = require('../services/travel-linkage-coordinator');
+const travelLinkageStore = require('../models/store/travel-linkages');
 const { WxLoginService } = require('../services/wx-login/service');
 const { getNativeWxLoginCode } = require('../services/wx-login/native-protocol');
 const { wxCredentialStore } = require('../services/wx-login/credential-store');
@@ -129,6 +131,18 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         concurrency: 2,
     });
 
+    const travelLinkage = createTravelLinkageCoordinator({
+        callWorkerApi,
+        getAccounts: store.getAccounts,
+        getAccountStatus: (accountId: string) => workers[accountId]?.status || null,
+        linkageStore: travelLinkageStore,
+        log,
+        addAccountLog,
+    });
+    runtimeEvents.on('status', (payload: any) => {
+        travelLinkage.noteAccountStatus(String(payload?.accountId || ''), payload?.status);
+    });
+
     const dataProvider = createDataProvider({
         workers,
         globalLogs: GLOBAL_LOGS,
@@ -154,6 +168,7 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         onWxReloginConfigChanged: () => wxRecovery?.rescheduleAll(),
         getWxRecoveryStatus: (accountId: string) => wxRecovery?.getStatus(accountId) || null,
         prepareAccountForStart: (accountId: string, prepareOptions?: any) => accountStartup.prepareAccountForStart(accountId, prepareOptions),
+        travelLinkage,
     });
 
     // 引擎创建时只挂载长凭据保活；账号是否自动恢复由 startAllAccounts 按 autoStart 判断。
@@ -207,12 +222,15 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
             startAdminServer(dataProvider);
         }
 
+        travelLinkage.start();
+
         if (shouldAutoStartAccounts) {
             await startAllAccounts();
         }
     }
 
     function stopAllAccounts(): void {
+        travelLinkage.stop();
         for (const accountId of Object.keys(workers)) {
             stopWorker(accountId);
         }
@@ -223,6 +241,7 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         runtimeEvents,
         workers,
         dataProvider,
+        travelLinkage,
         start,
         startAllAccounts,
         stopAllAccounts,

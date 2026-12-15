@@ -12,6 +12,8 @@ const API_CALL_TIMEOUTS_MS: Record<string, number> = {
     scanWeatherFriends: 60000,
     getWeatherFriends: 30000,
     clearRanchIllustratedNew: 40000,
+    getTravelLinkageSnapshot: 60000,
+    departTravelLinkage: 90000,
 };
 
 interface WorkerManagerOptions {

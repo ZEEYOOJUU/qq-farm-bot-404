@@ -23,6 +23,7 @@ const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/s
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
 const { startTravelTimer } = require('../services/travel-auto');
+const { isTravelLinkageOwned } = require('../services/travel-linkage-runtime');
 const { isRareShopWatchEnabled } = require('../services/rare-shop-auto');
 const { resetSessionGains, recordOperation, initStatsWithPersistence, saveStats } = require('../services/stats');
 const { ATTRIBUTION_LOGIN_SYNC, observeBalance: observeLedgerBalance } = require('../services/currency-ledger');
@@ -532,7 +533,8 @@ async function runStartupSequence(canContinue: () => boolean = () => session.log
         startRareShopTimer();
         startCloseFriendTimer();
         startSolarTermClaimTimer();
-        startTravelTimer(workerScheduler, () => session.loginReady);
+        // 被主进程联动占用的账号仍照常运行其他任务，只让普通旅行自动化整个让路。
+        startTravelTimer(workerScheduler, () => session.loginReady && !isTravelLinkageOwned());
     } catch (e: any) {
         log('系统', `登录启动序列执行失败: ${e.message}`, { module: 'system', event: '启动序列', result: 'error' });
     }
@@ -847,7 +849,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
                     runExclusiveAutomationTask('close_friend', runCloseFriendTick).catch(() => null);
                 });
             }
-            startTravelTimer(workerScheduler, () => session.loginReady);
+            startTravelTimer(workerScheduler, () => session.loginReady && !isTravelLinkageOwned());
         }
     }
 
@@ -1152,6 +1154,11 @@ const workerApiDispatcher = new (require('./worker-api').WorkerApiDispatcher)({
     sendToMaster,
     getDailyGiftOverview,
     getSchedulerRegistrySnapshot,
+    onTravelLinkageOwnershipChanged: (owned: boolean) => {
+        // 联动释放后，普通旅行定时器若在占用期间没有建立，会在这里按原逻辑重新建立；
+        // 它的参数、间隔、选狗和邀请白名单均保持原样。
+        if (!owned) startTravelTimer(workerScheduler, () => session.loginReady && !isTravelLinkageOwned());
+    },
     services: {
         getLandsDetail, getFriendsList, getFriendsListCacheOnly, getFriendLandsDetail,
         getInteractRecords, doFriendOperation, deleteFriend, getAvailableSeeds, purchaseSeed,

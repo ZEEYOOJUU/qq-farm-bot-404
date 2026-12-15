@@ -8,6 +8,7 @@ import GiftCodeRedeemPanel from '@/components/GiftCodeRedeemPanel.vue'
 import AccountFeatureSettings from '@/components/settings/AccountFeatureSettings.vue'
 import AccountSettingsTab from '@/components/settings/AccountSettingsTab.vue'
 import OfflineReminderCard from '@/components/settings/OfflineReminderCard.vue'
+import TravelLinkageSettings from '@/components/settings/TravelLinkageSettings.vue'
 import WxKickoutReloginCard from '@/components/settings/WxKickoutReloginCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
@@ -23,9 +24,9 @@ import { saveBulkAccountSettings } from '@/utils/bulk-account-settings.mjs'
 const settingStore = useSettingStore()
 const route = useRoute()
 
-type SettingsTabKey = 'account' | 'account-config' | 'giftcode' | 'notification' | 'system'
+type SettingsTabKey = 'account' | 'account-config' | 'travel-linkage' | 'giftcode' | 'notification' | 'system'
 
-const SETTINGS_TAB_KEYS: SettingsTabKey[] = ['account', 'account-config', 'giftcode', 'notification', 'system']
+const SETTINGS_TAB_KEYS: SettingsTabKey[] = ['account', 'account-config', 'travel-linkage', 'giftcode', 'notification', 'system']
 const LEGACY_SETTINGS_TABS: Record<string, SettingsTabKey> = {
   strategy: 'account-config',
   automation: 'account-config',
@@ -55,6 +56,7 @@ watch(activeTab, (newTab) => {
 const tabs = [
   { key: 'account', label: '账号管理', icon: 'i-carbon-user-settings' },
   { key: 'account-config', label: '账号设置', icon: 'i-carbon-settings-adjust' },
+  { key: 'travel-linkage', label: '出游联动', icon: 'i-carbon-link' },
   // 口令兑换不属于任何游戏场景，也不属于单个账号的存档配置：一次可以只兑一个账号，
   // 也可以全选所有账号，所以从个人页挪到设置里单列一个分区。
   { key: 'giftcode', label: '口令兑换', icon: 'i-carbon-gift' },
@@ -366,6 +368,8 @@ onMounted(async () => {
             一键保存到所有账号
           </BaseButton>
         </div>
+
+        <TravelLinkageSettings v-else-if="activeTab === 'travel-linkage'" />
 
         <GiftCodeRedeemPanel v-else-if="activeTab === 'giftcode'" />
 

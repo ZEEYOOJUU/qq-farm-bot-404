@@ -45,6 +45,7 @@ const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
     'getPetDiaryFriend',
     'getTravelActivity',
     'getTravelTrip',
+    'getTravelLinkageSnapshot',
     'getTravelMemory',
     'getTravelInvites',
     'getTravelMap',
@@ -77,6 +78,7 @@ export interface WorkerApiDispatcherDependencies {
     sendToMaster: (payload: Record<string, any>) => void;
     getDailyGiftOverview: (propagateErrors?: boolean) => Promise<any>;
     getSchedulerRegistrySnapshot: () => any;
+    onTravelLinkageOwnershipChanged?: (owned: boolean) => void;
     services: Record<string, (...args: any[]) => any>;
 }
 
@@ -477,6 +479,9 @@ export class WorkerApiDispatcher {
                 case 'getTravelTrip':
                     result = await require('../services/activity-center').getTravelTrip();
                     break;
+                case 'getTravelLinkageSnapshot':
+                    result = await require('../services/travel-linkage-agent').getTravelLinkageSnapshot();
+                    break;
                 case 'getTravelMemory':
                     result = await require('../services/activity-center').getTravelMemory();
                     break;
@@ -525,6 +530,13 @@ export class WorkerApiDispatcher {
                     break;
                 case 'placeTravelItem':
                     result = await require('../services/activity-center').placeTravelItem(undefined, args[0]);
+                    break;
+                case 'departTravelLinkage':
+                    result = await require('../services/travel-linkage-agent').departTravelLinkage(args[0]);
+                    break;
+                case 'setTravelLinkageOwned':
+                    result = require('../services/travel-linkage-runtime').setTravelLinkageOwned(args[0] === true);
+                    d.onTravelLinkageOwnershipChanged?.(args[0] === true);
                     break;
                 case 'sendTravelInvite':
                     result = await require('../services/activity-center').sendTravelInvite(undefined, args[0]);

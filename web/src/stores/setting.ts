@@ -67,14 +67,11 @@ export interface AutomationConfig {
   mystery_shop_allow_gold?: boolean
   mystery_shop_allow_coupon?: boolean
   mystery_shop_allow_gold_bean?: boolean
-  mystery_shop_allow_diamond?: boolean
   mystery_shop_arrival_notify?: boolean
   mystery_shop_purchase_notify?: boolean
-  rare_shop_auto_refresh?: boolean
   rare_shop_auto_buy?: boolean
   rare_shop_refresh_notify?: boolean
   rare_shop_allow_gold?: boolean
-  rare_shop_allow_diamond?: boolean
   rare_shop_purchase_notify?: boolean
   // 好友互动自动化：主开关 + 子开关 + 选定好友的 GID 列表（普通好友即可）。
   close_friend_auto_enabled?: boolean

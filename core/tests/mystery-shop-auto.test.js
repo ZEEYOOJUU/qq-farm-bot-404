@@ -31,7 +31,6 @@ function automation(overrides = {}) {
         mystery_shop_allow_gold: true,
         mystery_shop_allow_coupon: false,
         mystery_shop_allow_gold_bean: false,
-        mystery_shop_allow_diamond: false,
         mystery_shop_arrival_notify: false,
         mystery_shop_purchase_notify: false,
         ...overrides,
@@ -88,13 +87,17 @@ test('活跃商人按到期时间检查，未活跃时才使用两小时兜底',
     );
 });
 
-test('currency allow list defaults to gold only', () => {
+test('currency allow list defaults to gold only，钻石永远是手动货币', () => {
     const auto = automation();
     assert.equal(isCurrencyAllowed(GOLD_ITEM_ID, auto), true);
     assert.equal(isCurrencyAllowed(COUPON_ITEM_ID, auto), false);
     assert.equal(isCurrencyAllowed(GOLD_BEAN_ITEM_ID, auto), false);
     assert.equal(isCurrencyAllowed(DIAMOND_ITEM_ID, auto), false);
-    assert.equal(isCurrencyAllowed(DIAMOND_ITEM_ID, automation({ mystery_shop_allow_diamond: true })), true);
+    assert.equal(
+        isCurrencyAllowed(DIAMOND_ITEM_ID, automation({ mystery_shop_allow_diamond: true })),
+        false,
+        '旧配置残留 allow_diamond=true 也绝不能自动购买钻石',
+    );
 });
 
 test('unknown or insufficient balance cannot be spent', () => {
@@ -118,9 +121,33 @@ test('auto-buy skips disallowed currency and unknown balance', () => {
     assert.equal(coupon.skipBuyReason, 'currency_not_allowed');
     assert.equal(coupon.notifyArrival, true);
 
+    const diamond = decideMysteryShopTick(
+        shop({ npc: { price: { id: DIAMOND_ITEM_ID, name: '钻石', count: 12, balance: 100 } } }),
+        automation({ mystery_shop_auto_buy: true, mystery_shop_allow_diamond: true }),
+    );
+    assert.equal(diamond.shouldBuy, false, '钻石定价商品必须手动购买');
+    assert.equal(diamond.skipBuyReason, 'currency_not_allowed');
+
     const unknown = decideMysteryShopTick(shop({ npc: { price: { balance: null } } }), auto);
     assert.equal(unknown.shouldBuy, false);
     assert.equal(unknown.skipBuyReason, 'balance_unknown');
+});
+
+test('钻石商人商品即使自动购买开启也不会下单', async () => {
+    const auto = automation({ mystery_shop_auto_buy: true, mystery_shop_allow_diamond: true });
+    const diamondOffer = shop({ npc: { price: { id: DIAMOND_ITEM_ID, name: '钻石', count: 12, balance: 100 } } });
+    let buyCalls = 0;
+    const result = await checkMysteryShopTick({
+        getAutomation: () => auto,
+        getShop: async () => diamondOffer,
+        buy: async () => {
+            buyCalls += 1;
+            return { ok: true };
+        },
+        state: createMysteryShopAutoState(),
+    });
+    assert.equal(buyCalls, 0, '钻石商品不能走自动购买');
+    assert.equal(result.bought, false);
 });
 
 test('auto-buy proceeds when currency is allowed and balance is enough', () => {

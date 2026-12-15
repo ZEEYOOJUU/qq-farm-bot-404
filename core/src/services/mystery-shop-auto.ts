@@ -15,7 +15,6 @@ const GOLD_BEAN_ITEM_ID = 1005;
 const CURRENCY_ALLOW_KEYS: Record<number, string> = {
     [GOLD_ITEM_ID]: 'mystery_shop_allow_gold',
     [COUPON_ITEM_ID]: 'mystery_shop_allow_coupon',
-    [DIAMOND_ITEM_ID]: 'mystery_shop_allow_diamond',
     [GOLD_BEAN_ITEM_ID]: 'mystery_shop_allow_gold_bean',
 };
 
@@ -24,7 +23,6 @@ const MYSTERY_SHOP_AUTOMATION_KEYS = [
     'mystery_shop_allow_gold',
     'mystery_shop_allow_coupon',
     'mystery_shop_allow_gold_bean',
-    'mystery_shop_allow_diamond',
     'mystery_shop_arrival_notify',
     'mystery_shop_purchase_notify',
 ] as const;
@@ -123,7 +121,10 @@ function mysteryShopConfigChanged(prevAuto: any = {}, nextAuto: any = {}): boole
 }
 
 function isCurrencyAllowed(currencyId: number, automation: any = {}): boolean {
-    const key = CURRENCY_ALLOW_KEYS[Number(currencyId) || 0];
+    const id = Number(currencyId) || 0;
+    // 钻石定价商品必须手动购买：即使旧配置残留 allow_diamond=true 或调用方直接传入，也绝不自动扣钻。
+    if (id === DIAMOND_ITEM_ID) return false;
+    const key = CURRENCY_ALLOW_KEYS[id];
     return !!key && automation[key] === true;
 }
 
@@ -229,8 +230,12 @@ function buildMysteryShopPush(shop: any, flags: MysteryShopPushFlags): { title: 
 }
 
 function skipBuyLog(decision: MysteryShopDecision, shop: any): string {
+    const currencyId = Number(shop?.npc?.price?.id) || 0;
     const currencyName = shop?.npc?.price?.name || '该货币';
     if (decision.skipBuyReason === 'currency_not_allowed') {
+        if (currencyId === DIAMOND_ITEM_ID) {
+            return '神秘商人自动购买已跳过：钻石定价商品需手动购买，自动购买不使用钻石';
+        }
         return `神秘商人自动购买已跳过：未允许使用${currencyName}`;
     }
     if (decision.skipBuyReason === 'insufficient') {

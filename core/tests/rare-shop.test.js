@@ -138,29 +138,33 @@ test('看广告刷新不可用：直接快速失败并给出友好提示，不�
     assert.deepEqual(captured, [], '广告刷新不可用时不应发出 RequestAd / ReportAd / RefreshShopInfo 请求');
 });
 
-test('广告刷新确定性失败当日不再重试，自动购买照常执行', async () => {
+test('自动购买不再尝试看广告刷新，且永远跳过钻石货架', async () => {
     const fs = require('node:fs');
     const os = require('node:os');
-    const { getSystemDateKey } = require('../dist/utils/utils');
-    const filePath = path.join(os.tmpdir(), `rare-shop-ad-unavailable-${process.pid}-${Date.now()}.json`);
+    const filePath = path.join(os.tmpdir(), `rare-shop-no-ad-${process.pid}-${Date.now()}.json`);
     fs.rmSync(filePath, { force: true });
 
     const shop = {
         goods: [
             { index: 1, remaining: 2, totalLimit: 2, reward: { id: 21353, name: '紫薇种子' }, price: { id: 1001, name: '金币', count: 100, balance: 1000 }, available: true, affordable: true },
+            { index: 2, remaining: 1, totalLimit: 1, reward: { id: 29003, name: '星语铃花种子' }, price: { id: 1004, name: '钻石', count: 12, balance: 100 }, available: true, affordable: true },
         ],
     };
-    const refreshError = Object.assign(new Error('看广告刷新暂不可用：服务端只认手机端真实播放的广告回执'), { code: 'RARE_SHOP_AD_UNAVAILABLE' });
     let refreshCalls = 0;
     const buyCalls = [];
     const common = {
-        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true, rare_shop_allow_diamond: false },
+        automation: {
+            rare_shop_auto_buy: true,
+            rare_shop_auto_refresh: true,
+            rare_shop_allow_gold: true,
+            rare_shop_allow_diamond: true,
+        },
         accountId: 'test',
         filePath,
         getShop: async () => shop,
         refresh: async () => {
             refreshCalls++;
-            throw refreshError;
+            throw new Error('不应再触发任何看广告刷新');
         },
         buy: async (index, count) => {
             buyCalls.push([index, count]);
@@ -169,24 +173,48 @@ test('广告刷新确定性失败当日不再重试，自动购买照常执行',
     };
 
     const first = await rareAuto.checkRareShopTick(common);
-    assert.equal(first.refreshed, false);
-    assert.deepEqual(buyCalls, [[1, 2]], '刷新不可用不影响自动购买');
+    assert.equal(refreshCalls, 0, '自动路径绝不能调用看广告刷新');
+    assert.deepEqual(buyCalls, [[1, 2]], '只自动购买金币货架，钻石货架必须手动购买');
+    assert.equal('refreshed' in first, false, '自动刷新状态与返回值已退役');
 
     const second = await rareAuto.checkRareShopTick(common);
-    assert.equal(second.refreshed, false);
-    assert.equal(refreshCalls, 1, '看广告刷新不可用时同日只尝试一次');
+    assert.equal(refreshCalls, 0);
     assert.deepEqual(buyCalls, [[1, 2]], '已购买的货架不重复买');
-
-    const saved = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    assert.equal(saved.test.refreshed, true, '不可用状态应落盘，防止轮询反复重试');
+    assert.equal(second.bought.length, 0);
     fs.rmSync(filePath, { force: true });
 });
 
-test('每日一次：同日已刷新不再刷新，买过的货架不重复买', () => {
+test('旧自动刷新开关不再触发后台监听、广告刷新或自动购买', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const filePath = path.join(os.tmpdir(), `rare-shop-legacy-switch-${process.pid}-${Date.now()}.json`);
+    fs.rmSync(filePath, { force: true });
+    let refreshCalls = 0;
+    let buyCalls = 0;
+    const result = await rareAuto.checkRareShopTick({
+        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true },
+        accountId: 'test',
+        filePath,
+        getShop: async () => ({ goods: [] }),
+        refresh: async () => {
+            refreshCalls++;
+        },
+        buy: async () => {
+            buyCalls++;
+        },
+    });
+    assert.equal(result.skipped, 'disabled');
+    assert.equal(refreshCalls, 0);
+    assert.equal(buyCalls, 0);
+    fs.rmSync(filePath, { force: true });
+});
+
+test('自动购买只按金币与已买记录筛选，钻石永不进入候选', () => {
     const auto = {
+        rare_shop_auto_buy: true,
         rare_shop_auto_refresh: true,
         rare_shop_allow_gold: true,
-        rare_shop_allow_diamond: false,
+        rare_shop_allow_diamond: true,
     };
     const shop = {
         goods: [
@@ -196,21 +224,17 @@ test('每日一次：同日已刷新不再刷新，买过的货架不重复买',
     };
     const dateKey = '2026-12-04';
     const first = rareAuto.decideRareShopTick(shop, auto, rareAuto.emptyState(), dateKey);
-    assert.equal(first.shouldRefresh, true);
-    assert.deepEqual(first.buyCandidates.map(item => item.index), [1], '默认不花钻石');
+    assert.deepEqual(first.buyCandidates.map(item => item.index), [1], '钻石定价商品永远不自动购买');
 
     const state = rareAuto.normalizeState({
         date: dateKey,
-        refreshed: true,
         bought: [rareAuto.slotKey(shop.goods[0])],
     }, dateKey);
     const second = rareAuto.decideRareShopTick(shop, auto, state, dateKey);
-    assert.equal(second.shouldRefresh, false, '同日只允许刷新一次');
     assert.equal(second.buyCandidates.length, 0, '已购买的货架不再重复买');
 
-    const disabled = rareAuto.decideRareShopTick(shop, { ...auto, rare_shop_auto_refresh: false }, rareAuto.emptyState(), dateKey);
+    const disabled = rareAuto.decideRareShopTick(shop, { ...auto, rare_shop_auto_buy: false }, rareAuto.emptyState(), dateKey);
     assert.equal(disabled.skipped, 'disabled');
-    assert.equal(disabled.shouldRefresh, false);
 });
 
 test('每日自动化：按剩余颗数买整格，余额不足时按余额压数量', async () => {
@@ -220,7 +244,7 @@ test('每日自动化：按剩余颗数买整格，余额不足时按余额压�
     const filePath = path.join(os.tmpdir(), `rare-shop-auto-${process.pid}-${Date.now()}.json`);
     const dateKey = getSystemDateKey();
     fs.writeFileSync(filePath, JSON.stringify({
-        test: { date: dateKey, refreshed: true, refreshedAt: Date.now(), bought: [] },
+        test: { date: dateKey, bought: [] },
     }));
 
     const shop = {
@@ -231,7 +255,7 @@ test('每日自动化：按剩余颗数买整格，余额不足时按余额压�
     };
     const calls = [];
     const result = await rareAuto.checkRareShopTick({
-        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true, rare_shop_allow_diamond: false },
+        automation: { rare_shop_auto_buy: true, rare_shop_allow_gold: true },
         accountId: 'test',
         filePath,
         getShop: async () => shop,
@@ -293,10 +317,8 @@ test('稀有商店刷新提醒首次只建基线，轮换后推送一次且重�
         ],
     };
     const automation = {
-        rare_shop_auto_refresh: false,
         rare_shop_refresh_notify: true,
         rare_shop_allow_gold: true,
-        rare_shop_allow_diamond: false,
     };
     let shop = baseShop;
     const run = () => rareAuto.checkRareShopTick({
@@ -341,13 +363,13 @@ test('稀有商店刷新提醒首次只建基线，轮换后推送一次且重�
     fs.rmSync(filePath, { force: true });
 });
 
-test('自动购买开关独立于广告刷新，并沿用金币/钻石限制', async () => {
+test('自动购买只买金币货架，旧自动刷新与钻石允许残留也不生效', async () => {
     const fs = require('node:fs');
     const os = require('node:os');
     const { getSystemDateKey } = require('../dist/utils/utils');
     const filePath = path.join(os.tmpdir(), `rare-shop-buy-only-${process.pid}-${Date.now()}.json`);
     fs.writeFileSync(filePath, JSON.stringify({
-        test: { date: getSystemDateKey(), refreshed: true, refreshedAt: Date.now(), bought: [] },
+        test: { date: getSystemDateKey(), bought: [] },
     }));
     const shop = {
         nextRefreshTime: Date.now() + 24 * 60 * 60 * 1000,
@@ -359,10 +381,10 @@ test('自动购买开关独立于广告刷新，并沿用金币/钻石限制', a
     const calls = [];
     const result = await rareAuto.checkRareShopTick({
         automation: {
-            rare_shop_auto_refresh: false,
             rare_shop_auto_buy: true,
+            rare_shop_auto_refresh: true,
             rare_shop_allow_gold: true,
-            rare_shop_allow_diamond: false,
+            rare_shop_allow_diamond: true,
         },
         accountId: 'test',
         filePath,
@@ -373,25 +395,21 @@ test('自动购买开关独立于广告刷新，并沿用金币/钻石限制', a
         },
     });
     fs.rmSync(filePath, { force: true });
-    assert.equal(result.refreshed, false);
-    assert.deepEqual(calls, [[1, 2]], '默认只买金币货架，钻石货架必须显式允许');
+    assert.deepEqual(calls, [[1, 2]], '钻石货架永远跳过，只手动购买');
     assert.equal(result.bought.length, 1);
 });
 
 test('只有自动购买开启时也启用后台监听，但不会触发广告刷新', () => {
     const auto = {
-        rare_shop_auto_refresh: false,
         rare_shop_auto_buy: true,
         rare_shop_allow_gold: true,
-        rare_shop_allow_diamond: false,
     };
     assert.equal(rareAuto.isRareShopWatchEnabled(auto), true);
-    assert.equal(rareAuto.isRareShopAutomationEnabled(auto), false);
     assert.equal(rareAuto.isRareShopAutoBuyEnabled(auto), true);
+    assert.equal(rareAuto.isRareShopWatchEnabled({ rare_shop_auto_refresh: true }), false);
     const decision = rareAuto.decideRareShopTick({
         goods: [{ index: 1, remaining: 1, reward: { id: 21353 }, price: { id: 1001, count: 40000 }, available: true, affordable: true }],
     }, auto, rareAuto.emptyState(), '2026-12-14');
-    assert.equal(decision.shouldRefresh, false);
     assert.deepEqual(decision.buyCandidates.map(item => item.index), [1]);
 });
 test('稀有商店按协议轮换时间排程，字段缺失时才六小时退避', () => {
@@ -453,12 +471,33 @@ test('推送价格用固定千分位，不随运行时 locale 漂移', () => {
 test('通知开关会启用稀有商店监听并纳入配置变更检测', () => {
     assert.equal(rareAuto.isRareShopWatchEnabled({}), false);
     assert.equal(rareAuto.isRareShopWatchEnabled({ rare_shop_refresh_notify: true }), true);
-    assert.equal(rareAuto.isRareShopWatchEnabled({ rare_shop_auto_refresh: true }), true);
+    assert.equal(rareAuto.isRareShopWatchEnabled({ rare_shop_auto_buy: true }), true);
+    assert.equal(rareAuto.isRareShopWatchEnabled({ rare_shop_auto_refresh: true }), false);
     assert.equal(
         rareAuto.rareShopConfigChanged({}, { rare_shop_refresh_notify: true }),
         true,
     );
 });
+
+test('旧 rare_shop_auto_refresh 配置迁移为自动购买，钻石旧开关残留被丢弃', () => {
+    const { DEFAULT_ACCOUNT_CONFIG, normalizeAccountConfig } = require('../dist/config/account-config-rules');
+    const migrated = normalizeAccountConfig({
+        automation: {
+            rare_shop_auto_refresh: true,
+            rare_shop_auto_buy: false,
+            rare_shop_allow_diamond: true,
+            mystery_shop_allow_diamond: true,
+        },
+    }, DEFAULT_ACCOUNT_CONFIG, 'stored');
+    assert.equal(migrated.automation.rare_shop_auto_buy, true, '旧自动刷新开启时保留自动购买行为');
+    assert.equal('rare_shop_auto_refresh' in migrated.automation, false);
+    assert.equal('rare_shop_allow_diamond' in migrated.automation, false);
+    assert.equal('mystery_shop_allow_diamond' in migrated.automation, false);
+
+    const off = normalizeAccountConfig({ automation: { rare_shop_auto_buy: false } }, DEFAULT_ACCOUNT_CONFIG, 'stored');
+    assert.equal(off.automation.rare_shop_auto_buy, false, '没有旧开关时不凭空开启');
+});
+
 test('稀有商店从协议到路由、worker 与前端设置完整接线', () => {
     const fs = require('node:fs');
     const ROOT = path.resolve(__dirname, '..', '..');
@@ -486,12 +525,12 @@ test('稀有商店从协议到路由、worker 与前端设置完整接线', () =
     assert.match(read('core/src/core/worker-api.ts'), /case 'refreshRareShop'[\s\S]*?commerce'\)\.refreshRareShop\(\)/);
     assert.match(read('core/src/core/worker.ts'), /startRareShopTimer\(\)/);
     assert.match(read('core/src/core/worker.ts'), /rareShopConfigChanged\(prevAuto, nextAuto\)/);
-    assert.match(read('core/src/config/account-config-rules.ts'), /rare_shop_auto_refresh: false/);
     assert.match(read('core/src/config/account-config-rules.ts'), /rare_shop_auto_buy: false/);
     assert.match(read('core/src/config/account-config-rules.ts'), /rare_shop_refresh_notify: false/);
-    assert.match(read('core/src/types/config.ts'), /rare_shop_allow_diamond: boolean/);
+    assert.doesNotMatch(read('core/src/config/account-config-rules.ts'), /rare_shop_auto_refresh: false|rare_shop_allow_diamond|mystery_shop_allow_diamond/);
     assert.match(read('core/src/types/config.ts'), /rare_shop_auto_buy: boolean/);
     assert.match(read('core/src/types/config.ts'), /rare_shop_refresh_notify: boolean/);
+    assert.doesNotMatch(read('core/src/types/config.ts'), /rare_shop_auto_refresh|rare_shop_allow_diamond|mystery_shop_allow_diamond/);
     assert.match(read('core/src/core/worker.ts'), /isRareShopWatchEnabled/);
     assert.match(read('core/src/core/worker.ts'), /scheduleRareShopCheck/);
     assert.match(read('core/src/core/worker.ts'), /rareShopNextCheckDelay/);

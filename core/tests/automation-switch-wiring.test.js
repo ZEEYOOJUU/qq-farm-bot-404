@@ -103,7 +103,7 @@ test('活动中心把自动领取暴露到服务层，worker 才能调用', () =
     assert.equal(typeof service.claimClaimableSolarTerms, 'function');
 });
 
-test('商城刷新提醒与稀有商店自动购买进入账号配置白名单并默认关闭', () => {
+test('商城刷新提醒拆分到各自卡片，旧钻石与自动刷新开关不再进入账号配置白名单', () => {
     for (const key of ['mystery_shop_arrival_notify', 'rare_shop_refresh_notify', 'rare_shop_auto_buy']) {
         assert.ok(ALLOWED_AUTOMATION_KEYS.has(key), `${key} 必须允许按账号保存`);
         assert.equal(DEFAULT_ACCOUNT_CONFIG.automation[key], false, `${key} 默认应关闭`);
@@ -111,15 +111,38 @@ test('商城刷新提醒与稀有商店自动购买进入账号配置白名单�
         assert.equal(on.automation[key], true, `${key}=true 必须能回读`);
     }
 
+    for (const removed of ['mystery_shop_allow_diamond', 'rare_shop_allow_diamond', 'rare_shop_auto_refresh']) {
+        assert.equal(ALLOWED_AUTOMATION_KEYS.has(removed), false, `${removed} 必须已从账号配置白名单移除`);
+        assert.equal(DEFAULT_ACCOUNT_CONFIG.automation[removed], undefined, `${removed} 默认值应已移除`);
+        const dropped = normalizeAccountConfig({ automation: { [removed]: true } }, DEFAULT_ACCOUNT_CONFIG, 'patch');
+        assert.equal(dropped.automation[removed], undefined, `${removed} 旧值不得重新生效`);
+    }
+
     const accountSettings = read('web/src/components/settings/AccountFeatureSettings.vue');
-    assert.match(accountSettings, /shop-notifications/);
+    assert.doesNotMatch(accountSettings, /shop-notifications/, '独立商城提醒卡片应已拆分删除');
+    assert.doesNotMatch(accountSettings, /mystery_shop_allow_diamond|rare_shop_allow_diamond|rare_shop_auto_refresh/);
     assert.match(accountSettings, /mystery_shop_arrival_notify/);
     assert.match(accountSettings, /rare_shop_refresh_notify/);
-    assert.match(accountSettings, /rare-shop/);
     assert.match(accountSettings, /rare_shop_auto_buy/);
+    assert.match(accountSettings, /钻石定价商品不会自动购买/);
+    assert.match(accountSettings, /钻石定价的种子不会自动购买/);
+    assert.match(accountSettings, /不会尝试看广告/);
+
+    // 到货提醒必须落在神秘商人卡片内，刷新提醒必须落在稀有商店卡片内，不能互相串卡。
+    const merchantStart = accountSettings.indexOf("activeModule === 'merchant'");
+    const rareStart = accountSettings.indexOf("activeModule === 'rare-shop'");
+    const rareEnd = accountSettings.indexOf("activeModule === 'ranch'");
+    assert.ok(merchantStart >= 0 && rareStart > merchantStart && rareEnd > rareStart);
+    const merchantCard = accountSettings.slice(merchantStart, rareStart);
+    const rareCard = accountSettings.slice(rareStart, rareEnd);
+    assert.match(merchantCard, /mystery_shop_arrival_notify/);
+    assert.doesNotMatch(merchantCard, /rare_shop_refresh_notify/);
+    assert.match(rareCard, /rare_shop_refresh_notify/);
+    assert.doesNotMatch(rareCard, /mystery_shop_arrival_notify/);
 
     const legacySettings = read('web/src/components/settings/AutomationSettingsTab.vue');
     assert.match(legacySettings, /mystery_shop_arrival_notify/);
     assert.match(legacySettings, /rare_shop_refresh_notify/);
     assert.match(legacySettings, /rare_shop_auto_buy/);
+    assert.doesNotMatch(legacySettings, /mystery_shop_allow_diamond|rare_shop_allow_diamond|rare_shop_auto_refresh/);
 });

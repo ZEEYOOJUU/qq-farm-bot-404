@@ -1,10 +1,9 @@
 export {};
 /**
- * 稀有商店每日自动化：看一次广告刷新货架，再把新刷出来的稀有种子买下来。
+ * 稀有商店自动化：货架轮换后按允许的货币自动购买稀有种子，并在刷新时推送提醒。
  *
- * 一天一次是按系统时区自然日判定的，状态写在 data/rare-shop-state.json。
- * 执行顺序刻意是「先买当前货架 → 再看广告刷新 → 再买新货架」：
- * 官方提示未购买货架会被刷新替换，先买不会浪费当前这一架。
+ * 本项目无法看广告换架，也不会尝试看广告；货架只由官方每周一、周五的定时轮换更新。
+ * 状态写在 data/rare-shop-state.json，用于已买货架去重与刷新推送去重。
  */
 
 const { getDataFile } = require('../config/runtime-paths');
@@ -22,18 +21,14 @@ const RARE_SHOP_ROTATION_RECHECK_WINDOW_MS = 2 * 60 * 60 * 1000;
 const RARE_SHOP_REFRESH_GRACE_MS = 2 * 60 * 1000;
 
 const RARE_SHOP_AUTOMATION_KEYS = [
-    'rare_shop_auto_refresh',
     'rare_shop_auto_buy',
     'rare_shop_refresh_notify',
     'rare_shop_allow_gold',
-    'rare_shop_allow_diamond',
     'rare_shop_purchase_notify',
 ] as const;
 
 interface RareShopState {
     date: string;
-    refreshed: boolean;
-    refreshedAt: number;
     bought: string[];
     /** 货架身份：下次轮换时间 + 四格商品/币种/单价，用于识别服务端刷新。 */
     lastRefreshKey: string;
@@ -42,7 +37,6 @@ interface RareShopState {
 
 interface RareShopDecision {
     skipped?: 'disabled';
-    shouldRefresh: boolean;
     buyCandidates: any[];
     dateKey: string;
 }
@@ -58,7 +52,7 @@ interface RareShopPush {
 }
 
 function emptyState(): RareShopState {
-    return { date: '', refreshed: false, refreshedAt: 0, bought: [], lastRefreshKey: '', lastRefreshAt: 0 };
+    return { date: '', bought: [], lastRefreshKey: '', lastRefreshAt: 0 };
 }
 
 function slotKey(slot: any): string {
@@ -177,19 +171,14 @@ function mergeRareShopPushes(refreshPush: RareShopPush | null, purchasePush: Rar
     return refreshPush || purchasePush;
 }
 
-function isRareShopAutomationEnabled(automation: any = {}): boolean {
-    return automation.rare_shop_auto_refresh === true;
-}
-
-/** 独立自动购买不依赖看广告刷新；保留旧行为：开启自动刷新时也自动购买。 */
+/** 只有自动购买开关会触发购买；旧 rare_shop_auto_refresh 已在配置层迁移为 rare_shop_auto_buy。 */
 function isRareShopAutoBuyEnabled(automation: any = {}): boolean {
-    return automation.rare_shop_auto_buy === true || isRareShopAutomationEnabled(automation);
+    return automation.rare_shop_auto_buy === true;
 }
 
-/** 自动刷新、自动购买或单独的刷新推送都需要后台监听货架。 */
+/** 自动购买或单独的刷新推送都需要后台监听货架；这里不包含任何看广告刷新。 */
 function isRareShopWatchEnabled(automation: any = {}): boolean {
-    return isRareShopAutomationEnabled(automation)
-        || isRareShopAutoBuyEnabled(automation)
+    return isRareShopAutoBuyEnabled(automation)
         || automation.rare_shop_refresh_notify === true;
 }
 
@@ -216,8 +205,10 @@ function rareShopConfigChanged(prevAuto: any = {}, nextAuto: any = {}): boolean 
 }
 
 function isCurrencyAllowed(currencyId: number, automation: any = {}): boolean {
-    if (currencyId === GOLD_ITEM_ID) return automation.rare_shop_allow_gold !== false;
-    if (currencyId === DIAMOND_ITEM_ID) return automation.rare_shop_allow_diamond === true;
+    const id = Number(currencyId) || 0;
+    // 钻石定价商品必须手动购买：即使旧配置残留 allow_diamond=true 或调用方直接传入，也绝不自动扣钻。
+    if (id === DIAMOND_ITEM_ID) return false;
+    if (id === GOLD_ITEM_ID) return automation.rare_shop_allow_gold !== false;
     return false;
 }
 
@@ -230,8 +221,6 @@ function normalizeState(raw: any, dateKey: string): RareShopState {
         : [];
     return {
         date: dateKey,
-        refreshed: sameDay && raw.refreshed === true,
-        refreshedAt: sameDay && Number(raw.refreshedAt) > 0 ? Number(raw.refreshedAt) : 0,
         bought: sameDay ? [...new Set(bought)] : [],
         // 刷新身份跨自然日保留，否则跨日后的第一次读取会被误判成一次新刷新。
         lastRefreshKey: typeof raw.lastRefreshKey === 'string' ? raw.lastRefreshKey : '',
@@ -239,21 +228,18 @@ function normalizeState(raw: any, dateKey: string): RareShopState {
     };
 }
 
-/** 纯决策函数：便于单测覆盖「一天一次」「币种开关」「已买过不再重复买」。 */
+/** 纯决策函数：便于单测覆盖「币种开关」「已买过不再重复买」；不会产生任何广告刷新动作。 */
 function decideRareShopTick(shop: any, automation: any = {}, state: RareShopState = emptyState(), dateKey: string = getSystemDateKey()): RareShopDecision {
-    const autoRefreshEnabled = isRareShopAutomationEnabled(automation);
     const autoBuyEnabled = isRareShopAutoBuyEnabled(automation);
-    if (!autoRefreshEnabled && !autoBuyEnabled) return { skipped: 'disabled', shouldRefresh: false, buyCandidates: [], dateKey };
+    if (!autoBuyEnabled) return { skipped: 'disabled', buyCandidates: [], dateKey };
     const normalized = normalizeState(state, dateKey);
     const bought = new Set(normalized.bought);
-    const buyCandidates = autoBuyEnabled
-        ? (Array.isArray(shop?.goods) ? shop.goods : []).filter((slot: any) => {
-            if (!slot?.available || slot.affordable !== true) return false;
-            if (!isCurrencyAllowed(Number(slot?.price?.id) || 0, automation)) return false;
-            return !bought.has(slotKey(slot));
-        })
-        : [];
-    return { shouldRefresh: autoRefreshEnabled && !normalized.refreshed, buyCandidates, dateKey };
+    const buyCandidates = (Array.isArray(shop?.goods) ? shop.goods : []).filter((slot: any) => {
+        if (!slot?.available || slot.affordable !== true) return false;
+        if (!isCurrencyAllowed(Number(slot?.price?.id) || 0, automation)) return false;
+        return !bought.has(slotKey(slot));
+    });
+    return { buyCandidates, dateKey };
 }
 
 function readState(options: StateOptions = {}): Record<string, any> {
@@ -283,9 +269,11 @@ function saveAccountState(accountId: string, state: RareShopState, options: Stat
     }
 }
 
-async function buySlots(slots: any[], buy: (index: number, count: number, expected: any) => Promise<any>, state: RareShopState): Promise<any[]> {
+async function buySlots(slots: any[], buy: (index: number, count: number, expected: any) => Promise<any>, state: RareShopState, automation: any = {}): Promise<any[]> {
     const bought: any[] = [];
     for (const slot of slots) {
+        // 兜底再校验一次币种：钻石定价商品只能手动购买，任何调用路径都不得自动扣钻。
+        if (!isCurrencyAllowed(Number(slot?.price?.id) || 0, automation)) continue;
         const index = Math.max(0, Number(slot.index) || 0);
         if (!index) continue;
         // 每次购买 1 颗；自动买整格剩余，余额不够时按余额能买的最大数量买。
@@ -320,9 +308,8 @@ async function checkRareShopTick(options: StateOptions & {
     automation?: any;
     accountId?: string;
     getShop?: () => Promise<any>;
-    refresh?: () => Promise<any>;
     buy?: (index: number, count: number, expected: any) => Promise<any>;
-} = {}): Promise<{ skipped?: string; refreshed?: boolean; bought: any[]; nextRefreshTime?: number; push: RareShopPush | null }> {
+} = {}): Promise<{ skipped?: string; bought: any[]; nextRefreshTime?: number; push: RareShopPush | null }> {
     const automation = options.automation || require('../models/store').getAutomation() || {};
     if (!isRareShopWatchEnabled(automation)) return { skipped: 'disabled', bought: [], push: null };
 
@@ -331,7 +318,6 @@ async function checkRareShopTick(options: StateOptions & {
     const state = loadAccountState(accountId, dateKey, options);
     const commerce = require('./commerce');
     const getShop = options.getShop || commerce.getRareShop;
-    const refresh = options.refresh || commerce.refreshRareShop;
     const buy = options.buy || ((index: number, count: number, expected: any) => commerce.purchaseRareShop(index, count, expected));
 
     let shop: any;
@@ -347,8 +333,8 @@ async function checkRareShopTick(options: StateOptions & {
     // 第一次读取只建立基线，不把“功能刚开启时看到的旧货架”当成刷新。
     // 后续只要轮换时间或商品身份变化，就视为服务端已刷新。
     const previousRefreshKey = state.lastRefreshKey;
-    let currentRefreshKey = rareShopRefreshKey(shop);
-    let refreshDetected = previousRefreshKey !== '' && previousRefreshKey !== currentRefreshKey;
+    const currentRefreshKey = rareShopRefreshKey(shop);
+    const refreshDetected = previousRefreshKey !== '' && previousRefreshKey !== currentRefreshKey;
     if (refreshDetected) {
         state.lastRefreshAt = getServerTimeSec() * 1000;
         // 换了新货架就必须清空已买记录：旧货架的 index/商品/单价去重键会命中新货架，
@@ -359,47 +345,9 @@ async function checkRareShopTick(options: StateOptions & {
     }
     state.lastRefreshKey = currentRefreshKey;
 
-    const autoRefreshEnabled = isRareShopAutomationEnabled(automation);
     const autoBuyEnabled = isRareShopAutoBuyEnabled(automation);
-    let decision: RareShopDecision = decideRareShopTick(shop, automation, state, dateKey);
-    const bought = autoBuyEnabled ? await buySlots(decision.buyCandidates, buy, state) : [];
-
-    let refreshed = false;
-    if (autoRefreshEnabled && decision.shouldRefresh) {
-        try {
-            shop = await refresh();
-            refreshed = true;
-            state.refreshed = true;
-            state.refreshedAt = getServerTimeSec() * 1000;
-            log('商城', '稀有商店已通过免费广告刷新一架', {
-                module: 'shop', event: '稀有商店广告刷新', result: 'success',
-            });
-        } catch (error: any) {
-            // Issue #61：纯协议客户端拿不到广告平台回执，看广告刷新是确定性失败。
-            // 标记为当日已处理，避免每 30 分钟重试一次无效请求刷 warn 日志；自动购买不受影响。
-            const unavailable = error?.code === 'RARE_SHOP_AD_UNAVAILABLE';
-            logWarn('商城', unavailable
-                ? '看广告刷新暂不可用（需在游戏内真实看完广告），今日不再重试；自动购买继续正常执行'
-                : `稀有商店广告刷新失败: ${error.message}`, {
-                module: 'shop', event: '稀有商店广告刷新', result: 'error',
-            });
-            if (unavailable) {
-                state.refreshed = true;
-                state.refreshedAt = getServerTimeSec() * 1000;
-            }
-        }
-    }
-
-    if (refreshed) {
-        decision = decideRareShopTick(shop, automation, state, dateKey);
-        if (autoBuyEnabled) bought.push(...await buySlots(decision.buyCandidates, buy, state));
-        currentRefreshKey = rareShopRefreshKey(shop);
-        if (currentRefreshKey !== state.lastRefreshKey) {
-            refreshDetected = true;
-            state.lastRefreshKey = currentRefreshKey;
-            state.lastRefreshAt = getServerTimeSec() * 1000;
-        }
-    }
+    const decision: RareShopDecision = decideRareShopTick(shop, automation, state, dateKey);
+    const bought = autoBuyEnabled ? await buySlots(decision.buyCandidates, buy, state, automation) : [];
     saveAccountState(accountId, state, options);
 
     // 刷新文案在购买之后生成，才能给已成交的货格标注「已买 xN」，
@@ -423,7 +371,6 @@ async function checkRareShopTick(options: StateOptions & {
         ? buildRareShopPurchasePush(bought)
         : null;
     return {
-        refreshed,
         bought,
         nextRefreshTime: Math.max(0, Number(shop?.nextRefreshTime) || 0),
         push: mergeRareShopPushes(refreshPush, purchasePush, bought),
@@ -440,7 +387,6 @@ module.exports = {
     emptyState,
     slotKey,
     normalizeState,
-    isRareShopAutomationEnabled,
     isRareShopAutoBuyEnabled,
     isRareShopWatchEnabled,
     rareShopNextCheckDelay,

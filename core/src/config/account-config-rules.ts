@@ -1,6 +1,6 @@
 import type { AccountConfig, AutomationConfig, BagSeedFallbackStrategy, FertilizerLandType, FertilizerMode, IntervalConfig, PlantingStrategy, QuietHoursConfig } from '../types/config';
 const { parseHourOfDay } = require('../utils/hour-of-day');
-const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation } = require('./ranch-automation');
+const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation, migrateRanchFriendMasterAutomation } = require('./ranch-automation');
 const { normalizeTravelSwitches } = require('./travel-activity-window');
 
 
@@ -38,16 +38,13 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         mystery_shop_allow_gold: true,
         mystery_shop_allow_coupon: false,
         mystery_shop_allow_gold_bean: false,
-        mystery_shop_allow_diamond: false,
         mystery_shop_arrival_notify: false,
         // 自动购买是花钱动作，成交后默认必须告知用户买了什么，可显式关闭。
         mystery_shop_purchase_notify: true,
-        // 稀有商店：每天自动看一次广告换架，默认只花金币，钻石位需要单独开启。
-        rare_shop_auto_refresh: false,
+        // 稀有商店：自动购买只花金币；钻石定价商品必须手动购买。
         rare_shop_auto_buy: false,
         rare_shop_refresh_notify: false,
         rare_shop_allow_gold: true,
-        rare_shop_allow_diamond: false,
         rare_shop_purchase_notify: true,
         // 好友互动自动化：主开关默认关；开开关也只对用户勾选的好友放道具，不遍历全部好友。
         close_friend_auto_enabled: false,
@@ -314,7 +311,7 @@ function normalizeIntervals(intervals: Partial<IntervalConfig> | undefined): Int
 
 function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFIG): AccountConfig {
     const srcAutomation = (base && base.automation && typeof base.automation === 'object')
-        ? migrateRanchMarketAutomation(base.automation)
+        ? migrateRanchFriendMasterAutomation(migrateRanchMarketAutomation(base.automation))
         : {} as Partial<AutomationConfig>;
     const automation: AutomationConfig = { ...DEFAULT_ACCOUNT_CONFIG.automation };
     for (const key of Object.keys(automation) as Array<keyof AutomationConfig>) {
@@ -412,7 +409,8 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
             cfg.automation.ranch_activate_shed = false;
         }
         // 旧配置只有 ranch_market_organic，先迁移成便便/松果两个独立开关再逐项归一化。
-        for (const [k, v] of Object.entries(migrateRanchMarketAutomation(src.automation))) {
+        // 好友牧场总开关同样在旧配置缺少时由已有好友动作推导，已有配置不改写子动作。
+        for (const [k, v] of Object.entries(migrateRanchFriendMasterAutomation(migrateRanchMarketAutomation(src.automation)))) {
             if (!ALLOWED_AUTOMATION_KEYS.has(k)) continue;
             if (k === 'fertilizer') {
                 cfg.automation.fertilizer = normalizeFertilizerMode(v, cfg.automation.fertilizer);
@@ -435,6 +433,11 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
             } else {
                 (cfg.automation as any)[k] = !!v;
             }
+        }
+        // 旧版「自动刷新稀有商店」已退役：看广告换架不可用，旧开关的唯一实际效果是自动购买。
+        // 只迁移明确开启的旧配置，默认关闭不凭空打开；迁移后由 rare_shop_auto_buy 接管。
+        if (src.automation.rare_shop_auto_refresh === true) {
+            cfg.automation.rare_shop_auto_buy = true;
         }
     }
 

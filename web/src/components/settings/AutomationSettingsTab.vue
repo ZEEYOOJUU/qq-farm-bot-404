@@ -58,14 +58,11 @@ interface AutomationSettings {
     mystery_shop_allow_gold: boolean
     mystery_shop_allow_coupon: boolean
     mystery_shop_allow_gold_bean: boolean
-    mystery_shop_allow_diamond: boolean
     mystery_shop_arrival_notify: boolean
     mystery_shop_purchase_notify: boolean
-    rare_shop_auto_refresh: boolean
     rare_shop_auto_buy: boolean
     rare_shop_refresh_notify: boolean
     rare_shop_allow_gold: boolean
-    rare_shop_allow_diamond: boolean
     rare_shop_purchase_notify: boolean
     fertilizer: string
     skip_own_weed_bug: boolean
@@ -231,7 +228,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
         </div>
         <BaseSwitch v-model="settings.automation.mystery_shop_arrival_notify" label="神秘商人刷新推送提醒" />
         <div class="max-w-full w-fit inline-flex items-center gap-1.5">
-          <BaseSwitch v-model="settings.automation.rare_shop_auto_refresh" label="自动刷新稀有商店并购买" />
+          <BaseSwitch v-model="settings.automation.rare_shop_auto_buy" label="自动购买稀有商店商品" />
           <button
             class="inline-grid h-7 w-7 shrink-0 place-items-center rounded-md text-gray-400 transition hover:bg-gray-100 dark:text-gray-500 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
             type="button"
@@ -242,7 +239,6 @@ watch(() => props.currentAccountId, loadQixiFriends)
             <span class="i-carbon-settings text-base" />
           </button>
         </div>
-        <BaseSwitch v-model="settings.automation.rare_shop_auto_buy" label="自动购买稀有商店商品" />
         <BaseSwitch v-model="settings.automation.rare_shop_refresh_notify" label="稀有商店刷新推送提醒" />
         <BaseSwitch v-model="settings.automation.skip_own_weed_bug" label="不除自己草虫" />
         <BaseSwitch v-model="settings.automation.skip_auto_social_cleanup" label="巡田时保留农场放置道具" />
@@ -263,7 +259,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
                   </h3>
                 </div>
                 <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                  选择自动购买时可以使用的货币。
+                  选择自动购买时可以使用的货币；钻石定价商品请到商城手动购买。
                 </p>
               </div>
               <button class="inline-grid h-8 w-8 shrink-0 place-items-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200" type="button" aria-label="关闭" @click="mysteryShopSettingsVisible = false">
@@ -310,6 +306,9 @@ watch(() => props.currentAccountId, loadQixiFriends)
                 </div>
                 <BaseSwitch v-model="settings.automation.mystery_shop_allow_gold_bean" />
               </div>
+              <p class="px-1 text-xs text-gray-500 dark:text-gray-400">
+                钻石定价商品不会自动购买，请到「商城 → 神秘商人」手动购买。
+              </p>
             </div>
             <div class="flex justify-end border-t border-gray-100 bg-gray-50/70 px-6 py-4 dark:border-gray-700 dark:bg-gray-900/20">
               <BaseButton class="min-w-24" size="sm" @click="mysteryShopSettingsVisible = false">
@@ -334,7 +333,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
                   </h3>
                 </div>
                 <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                  每天自动看一次广告换架，并在刷新前后购买可用货架。
+                  按金币自动购买当前货架；不会尝试看广告换架或自动刷新货架，钻石定价商品需手动购买。
                 </p>
               </div>
               <button class="inline-grid h-8 w-8 shrink-0 place-items-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200" type="button" aria-label="关闭" @click="rareShopSettingsVisible = false">
@@ -358,20 +357,6 @@ watch(() => props.currentAccountId, loadQixiFriends)
               </div>
               <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-xl px-4 py-3 dark:border-gray-700">
                 <div class="min-w-0 flex items-center gap-3">
-                  <span class="inline-grid h-9 w-9 shrink-0 place-items-center rounded-full bg-cyan-50 text-cyan-600 dark:bg-cyan-900/25 dark:text-cyan-300"><span class="i-carbon-diamond text-lg" /></span>
-                  <div>
-                    <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
-                      钻石
-                    </div>
-                    <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                      允许使用钻石自动购买
-                    </div>
-                  </div>
-                </div>
-                <BaseSwitch v-model="settings.automation.rare_shop_allow_diamond" />
-              </div>
-              <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-xl px-4 py-3 dark:border-gray-700">
-                <div class="min-w-0 flex items-center gap-3">
                   <span class="inline-grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-900/25 dark:text-emerald-300"><span class="i-carbon-notification text-lg" /></span>
                   <div>
                     <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
@@ -384,6 +369,9 @@ watch(() => props.currentAccountId, loadQixiFriends)
                 </div>
                 <BaseSwitch v-model="settings.automation.rare_shop_purchase_notify" />
               </div>
+              <p class="px-1 text-xs text-gray-500 dark:text-gray-400">
+                钻石定价的种子不会自动购买，请到「商城 → 稀有商店」手动购买。
+              </p>
             </div>
             <div class="flex justify-end border-t border-gray-100 bg-gray-50/70 px-6 py-4 dark:border-gray-700 dark:bg-gray-900/20">
               <BaseButton class="min-w-24" size="sm" @click="rareShopSettingsVisible = false">

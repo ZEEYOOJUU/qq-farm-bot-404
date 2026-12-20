@@ -25,12 +25,12 @@ const CHANNEL_ORDER: ChannelId[] = ['appstore', 'appstore2', 'gameassist', 'ldpl
  * 临时停用的渠道。
  * - qbbrowser：PBProxy `WXAuth` 与后续 GetWxLoginBuffer 链路实测被拒，真实扫码同样失败。
  * - pcmgr：`jprx` 换凭据与原生传输在真实凭据下失败，暂不可用。
- * - appstore2：分阶段迁移中，扫码会话接入后仍需完成只滚 token 与保活验证；
- *   阶段 6 真实验收通过前保持不可用，不影响默认的旧应用宝。
+ * - appstore2：当前处于阶段 6 临时验收开放窗口，供授权环境在 3008 容器扫码确认；
+ *   验收未通过时应立即放回本集合，验收通过后再转为正式开放，默认渠道始终是旧应用宝。
  * 应用宝扫码链路（guid 注册 + UA/Referer/state 校验）已补齐，不再停用。
  * 保留实现与展示，恢复启用时只需从这里移除对应 id。
  */
-const UNAVAILABLE: ChannelId[] = ['appstore2', 'qbbrowser', 'pcmgr'];
+const UNAVAILABLE: ChannelId[] = ['qbbrowser', 'pcmgr'];
 
 export interface ChannelSummary {
     id: ChannelId;

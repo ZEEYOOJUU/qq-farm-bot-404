@@ -1,13 +1,13 @@
 # 应用宝2扫码与自动续期：阶段 6 验收、开放与回滚手册
 
-> 状态（2026-12-20）：阶段 1～5 已实现并通过自动检查；阶段 6 的自动验收、发布门禁和回滚预案已完成，**真实环境人工验收尚未执行，`appstore2` 继续标记不可用，暂不开放**。本文是待执行的操作手册，不代表已完成真实账号验收。
+> 状态（2026-12-20，**临时验收开放窗口**）：阶段 1～6 自动检查及回滚资料已完成；应要求在 `main` 临时从 `UNAVAILABLE` 移除 `appstore2`，供用户重建 3008 容器后亲自扫码验收。**真实环境人工验收结果尚未记录，不能视为正式验收通过**；若验收失败，立即回退本次临时开放提交恢复不可用。
 
-## 一、当前发布门禁
+## 一、当前发布窗口（临时验收开放）
 
-- 渠道注册表中 `UNAVAILABLE` 仍包含 `appstore2`，`GET /api/wx-login/channels` 返回 `available: false`，`POST /api/wx-login/tasks` 直接返回 400，不会创建真实扫码任务。
+- 当前 `main` 的 `UNAVAILABLE` 为 `['qbbrowser', 'pcmgr']`：`appstore2` 在本次授权验收窗口临时可选，`GET /api/wx-login/channels` 返回 `available: true`，可由用户从 Web 面板选择“应用宝2”扫码；此提交即回滚边界，验收失败时回退它即可恢复不可用。
 - 默认渠道仍是 `appstore`（显示名“应用宝”）；旧应用宝的扫码、原生取码、刷新、35～45 分钟预检和掉线分支保持原实现。
-- 前端无需改代码：下拉列表来自后端 `/api/wx-login/channels`；应用宝2置灰时不可选择，默认仍选中第一个可用的“应用宝”。
-- 在真人验收记录填写“全部通过”前，不得把 `appstore2` 从 `UNAVAILABLE` 移除。自动测试全部使用固定响应或假网络，不连接真实微信/应用宝或真实农场账号。
+- 前端无需改代码：下拉列表来自后端 `/api/wx-login/channels`；临时开放期间“应用宝”和“应用宝2”均可选，默认仍选中排在首个可用项的“应用宝”。
+- 在真人验收记录填写“全部通过”前，不视为正式开放、不更新公共发布文档。自动测试全部使用固定响应或假网络，不连接真实微信/应用宝或真实农场账号。
 
 ## 二、自动验收记录
 
@@ -17,13 +17,13 @@
 | --- | --- |
 | Core 类型检查 `tsc -p tsconfig.json --noEmit` | 通过 |
 | Core 构建 `tsc -p tsconfig.json` | 通过 |
-| Core 全量测试 `node --test 'tests/*.test.js'` | 1071/1071 通过 |
+| Core 全量测试 `node --test 'tests/*.test.js'`（合并 main 后） | 1080/1080 通过 |
 | 阶段 6 改动文件 ESLint | 通过 |
 | Web 类型检查 `vue-tsc -b` | 通过 |
-| Web 测试 `node --test 'tests/*.test.mjs'` | 243/243 通过 |
+| Web 测试 `node --test 'tests/*.test.mjs'`（合并 main 后） | 249/249 通过 |
 | Web 生产构建 `vite build` | 通过 |
 | 旧渠道隔离静态契约 | 旧 `appstore` 仍为默认；旧 `native-protocol.ts`、旧 `appstore.ts` 不含 `appstore2` 实现引用 |
-| 渠道门禁与 API 拦截 | `/api/wx-login/channels` 返回应用宝2 `available:false`；直接建任务被 400 拒绝；响应仅含渠道公开字段 |
+| 验收窗口与 API 字段 | `/api/wx-login/channels` 返回应用宝2 `available:true` 且仅含渠道公开字段；未知渠道仍被 400 拒绝；测试不创建真实扫码任务 |
 | 日志/错误脱敏静态与单测 | 权限令牌、登录缓冲、Bearer 值被脱敏；上游业务响应错误只保留数字码，不回显报文正文、Cookie、OAuth code 或注册对象 |
 | 回滚数据边界 | `provider: 'appstore2'` 存读后仍为 `appstore2`，不会被静默归一成旧渠道；旧 `appstore` 记录保持原样 |
 
@@ -46,7 +46,7 @@
 
 ### 验收清单
 
-每一项记录“通过/失败 + 时间 + 脱敏证据”；有任一项失败时保持不可用并修复后重跑全部相关项。
+每一项记录“通过/失败 + 时间 + 脱敏证据”；有任一项失败时回退临时开放提交恢复不可用，修复并重跑全部相关项。
 
 | 编号 | 操作 | 通过标准 |
 | --- | --- | --- |
@@ -78,26 +78,20 @@
 脱敏证据与备注：
 ```
 
-## 四、开放步骤（仅在人工验收全部通过后）
+## 四、正式开放收尾（仅在人工验收全部通过后）
 
 1. 确认验收记录已归档（可追加到本文或单独验收记录），确认没有遗留阻断项。
-2. 修改 `core/src/services/wx-login/channels/registry.ts`：从 `UNAVAILABLE` 移除 `'appstore2'`，更新注释；保留 `DEFAULT_CHANNEL = 'appstore'` 与渠道顺序不变。
-3. 更新门禁相关测试：
-   - `core/tests/appstore2-channel.test.js`：应用宝2 `available` 与 `isChannelAvailable('appstore2')` 改为 `true`，同步测试名称/注释；
-   - `core/tests/wx-login-channels.test.js`：可用性映射中 `appstore2` 改为 `true`；
-   - `core/tests/appstore2-policy-contracts.test.js`：`UNAVAILABLE` 正则断言不再包含 `'appstore2'`；
-   - `core/tests/appstore2-release-gate.test.js`：把“待人工验收不可用/API 400”的门禁断言改成开放后的渠道可用性断言；不要在该测试中调用会创建真实扫码任务的网络路径，可保留静态拦截/回滚数据边界检查。
-4. 在 Web 面板/二维码页人工快速确认：两个渠道均显示，默认仍是“应用宝”；应用宝2可选，旧渠道不受影响。
-5. 重新执行 Core 类型检查/构建/全量测试、Web 类型检查/测试/生产构建。
-6. 开放渠道时再按仓库约定更新 `docs/README.md`、根 `README.md` 项目文档入口和 `docs/CHANGELOG.md`，并把 `docs/appstore2-implementation-outline.md` 阶段 6 标记完成。
-7. 将“验收、开放与测试更新”作为独立提交，便于需要时单独回退。
+2. 当前临时验收提交已经从 `core/src/services/wx-login/channels/registry.ts` 的 `UNAVAILABLE` 移除 `'appstore2'`，并更新了 `appstore2-channel.test.js`、`wx-login-channels.test.js`、`appstore2-policy-contracts.test.js`、`appstore2-release-gate.test.js` 的窗口断言；验收通过后确认这些改动保留即可，`DEFAULT_CHANNEL` 仍是 `appstore`。
+3. 验收通过后把用户确认日期、环境、通过项写入本文或单独验收记录，并更新 `docs/appstore2-implementation-outline.md` 阶段 6 为完成。
+4. 按仓库约定更新 `docs/README.md`、根 `README.md` 项目文档入口和 `docs/CHANGELOG.md`（这三处留到真实验收通过后再改）。
+5. 重新执行 Core 类型检查/构建/全量测试、Web 类型检查/测试/生产构建，并把验收记录与文档收尾作为单独提交，便于区分实现/临时验收窗口和正式验收结论。
 
 ## 五、回滚步骤
 
-### 开放前回滚
+### 当前临时验收窗口或正式开放后异常回滚
 
-- 当前尚未开放，不需要回滚生产渠道；保持 `appstore2` 在 `UNAVAILABLE` 即可。
-- 若自动检查或验收不通过，修复并重跑；也可以丢弃未合并的阶段 6 文档/自检工具提交，不影响旧“应用宝”。阶段 1～5 代码在渠道不可用时不会越过前端/接口创建应用宝2新任务，旧应用宝账号无需迁移。
+- 当前 `main` 正处于临时验收开放窗口且尚未记录验收通过；发现任何验收失败，立即回退临时开放提交（`git revert <临时开放提交>`）或手工把 `'appstore2'` 放回 `UNAVAILABLE`，再重新构建部署 3008。回滚后 `GET /api/wx-login/channels` 返回 `available:false`，`POST /api/wx-login/tasks` 对应用宝2返回 400，前端置灰不可选择。
+- 若尚未部署/未扫码且无异常，可保持窗口等待验收；也可随时按上述方式恢复不可用。未使用应用宝2绑定的旧账号始终无需迁移。
 
 ### 开放后异常回滚
 

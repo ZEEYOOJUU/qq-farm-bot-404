@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import type { SegmentedOption } from '@/components/ui/SegmentedTabs.vue'
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import FarmLandList from '@/components/FarmLandList.vue'
+import FarmLandTable from '@/components/FarmLandTable.vue'
 import FarmScene from '@/components/FarmScene.vue'
 import InteractionItemsPanel from '@/components/InteractionItemsPanel.vue'
+import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useAccountStore } from '@/stores/account'
 import { useFarmStore } from '@/stores/farm'
 import { useStatusStore } from '@/stores/status'
@@ -22,14 +25,29 @@ const { status, loading: statusLoading, realtimeConnected, currentStatusReady } 
 const operating = ref(false)
 const farmLoaded = ref(false)
 
-// 土地详情的两种展示方式：等距场景与平铺卡片。选择记在本地，下次进来自动沿用。
+// 土地详情三种展示方式：等距场景、平铺卡片与明细列表。
+// 继续沿用旧偏好值：scene=场景，list=卡片；新增 table=列表，老用户选择不会丢失。
 const FARM_VIEW_STORAGE_KEY = 'farm_land_view'
-type FarmViewMode = 'scene' | 'list'
-const viewMode = ref<FarmViewMode>(localStorage.getItem(FARM_VIEW_STORAGE_KEY) === 'list' ? 'list' : 'scene')
-function toggleViewMode() {
-  viewMode.value = viewMode.value === 'scene' ? 'list' : 'scene'
-  localStorage.setItem(FARM_VIEW_STORAGE_KEY, viewMode.value)
+type FarmViewMode = 'scene' | 'list' | 'table'
+const FARM_VIEW_OPTIONS: SegmentedOption[] = [
+  { value: 'scene', label: '场景', icon: 'i-carbon-map' },
+  { value: 'list', label: '卡片', icon: 'i-carbon-grid' },
+  { value: 'table', label: '列表', icon: 'i-carbon-list' },
+]
+function loadFarmViewMode(): FarmViewMode {
+  const stored = localStorage.getItem(FARM_VIEW_STORAGE_KEY)
+  return stored === 'list' || stored === 'table' ? stored : 'scene'
 }
+const viewMode = ref<FarmViewMode>(loadFarmViewMode())
+const selectedView = computed<string | number>({
+  get: () => viewMode.value,
+  set: (value) => {
+    if (value !== 'scene' && value !== 'list' && value !== 'table')
+      return
+    viewMode.value = value
+    localStorage.setItem(FARM_VIEW_STORAGE_KEY, value)
+  },
+})
 
 const confirmVisible = ref(false)
 const farmViewport = ref<HTMLElement | null>(null)
@@ -254,16 +272,12 @@ onUnmounted(() => {
             <div class="i-carbon-grid text-xl" />
             土地详情
           </h3>
-          <button
-            type="button"
-            class="flex flex-none items-center gap-1 border border-gray-200 rounded px-2 py-1 text-xs text-gray-600 transition dark:border-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700"
-            :aria-pressed="viewMode === 'list'"
-            :title="viewMode === 'scene' ? '切换为详情视图' : '切换为场景视图'"
-            @click="toggleViewMode"
-          >
-            <div :class="viewMode === 'scene' ? 'i-carbon-list' : 'i-carbon-grid'" />
-            <span>{{ viewMode === 'scene' ? '详情' : '场景' }}</span>
-          </button>
+          <SegmentedTabs
+            v-model="selectedView"
+            :options="FARM_VIEW_OPTIONS"
+            aria-label="土地详情视图"
+            class="shrink-0"
+          />
         </div>
         <div class="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
           <button
@@ -374,7 +388,8 @@ onUnmounted(() => {
               @fertilize="handleLandFertilize"
             />
           </div>
-          <FarmLandList v-else :lands="lands" />
+          <FarmLandList v-else-if="viewMode === 'list'" :lands="lands" />
+          <FarmLandTable v-else :lands="lands" />
         </div>
       </div>
     </div>

@@ -58,7 +58,7 @@ function createFakeResponse() {
     };
 }
 
-test('验收开放窗口：应用宝2可选供 3008 扫码确认，渠道列表、默认渠道与顺序不变', () => {
+test('渠道开放：应用宝2可选，渠道列表、默认渠道与顺序不变', () => {
     const channels = listChannels();
     assert.deepEqual(channels.map(item => item.id), [
         'appstore',
@@ -79,7 +79,7 @@ test('验收开放窗口：应用宝2可选供 3008 扫码确认，渠道列表�
     assert.equal(isChannelAvailable('ldplayer'), true);
 });
 
-test('验收开放窗口API：列表标记应用宝2可选且只含公开字段，未知渠道仍被400拒绝', async () => {
+test('渠道开放API：列表标记应用宝2可选且只含公开字段，未知渠道仍被400拒绝', async () => {
     const handlers = createFakeExpress();
     const getChannels = handlers.get('GET /api/wx-login/channels');
     const createTask = handlers.get('POST /api/wx-login/tasks');
@@ -220,15 +220,15 @@ test('回滚数据边界：应用宝2不可用只影响新扫码，既有 provid
     assert.equal(getChannel(legacy.provider).label, '应用宝');
 });
 
-test('验收/回滚资料与自检工具就绪：文档覆盖人工门禁与回滚，livecheck 支持应用宝2且释放会话', () => {
+test('验收/回滚资料与自检工具就绪：文档覆盖开放状态、回滚与人工复验，livecheck 支持应用宝2且释放会话', () => {
     const outline = read('docs/appstore2-implementation-outline.md');
     assert.match(outline, /阶段 6/);
     assert.match(outline, /自动验收/);
     assert.match(outline, /真实环境验收|人工真实验收/);
     const doc = read('docs/appstore2-acceptance.md');
     assert.match(doc, /阶段 6/);
-    assert.match(doc, /临时验收开放窗口/);
-    assert.match(doc, /验收结果尚未记录/);
+    assert.match(doc, /应用宝2已实现并开放/);
+    assert.match(doc, /真实环境已确认/);
     assert.match(doc, /wx-login-livecheck\.cjs appstore2/);
     assert.match(doc, /wx-credentials\.json/);
     assert.match(doc, /provider.*appstore2/i);

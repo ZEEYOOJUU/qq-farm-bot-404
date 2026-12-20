@@ -21,7 +21,7 @@ const NOW = 1_800_000_000_000;
 const GUID = 'fedcba9876543210fedcba9876543210';
 const HOST = 'wxd44977328b36e647';
 
-test('应用宝2渠道注册：旧应用宝仍是应用宝与默认，应用宝2占第二项并在验收窗口可选', () => {
+test('应用宝2渠道注册：旧应用宝仍是应用宝与默认，应用宝2占第二项并在开放后可选', () => {
     const channels = listChannels();
     assert.deepEqual(channels.map(item => item.id), [
         'appstore',

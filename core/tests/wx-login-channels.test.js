@@ -56,7 +56,7 @@ test('渠道注册表按默认优先排序，应用宝恢复可用', () => {
     assert.equal(isChannelAvailable('qbbrowser'), false);
     assert.equal(isChannelAvailable('pcmgr'), false);
     assert.equal(isChannelAvailable('appstore'), true);
-    assert.equal(isChannelAvailable('appstore2'), true, '阶段 6 临时验收开放窗口内应用宝2可选');
+    assert.equal(isChannelAvailable('appstore2'), true, '阶段 6 验收通过后应用宝2可选');
     assert.equal(isChannelAvailable('unknown'), false);
     assert.equal(getChannel('unknown').id, 'appstore');
     assert.equal(CHANNELS.pcmgr.hostAppId, 'wx5cd60c5d4817a188');

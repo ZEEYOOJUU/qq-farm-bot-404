@@ -3,6 +3,31 @@ import { ref } from 'vue'
 import api from '@/api'
 import { useAccountStore } from '@/stores/account'
 
+export interface HarvestForecastIncome {
+  currencyId: number
+  currencyName: string
+  basePrice: number
+  unitPrice: number
+  total: number
+}
+
+export interface HarvestForecast {
+  exp: number | null
+  expBase: number | null
+  expBonus: number | null
+  fruitCount: number | null
+  fruitBaseCount: number | null
+  fruitCountAdd: number | null
+  fruitCountMultiplier: number | null
+  fruitLandYieldApplied: boolean | null
+  fruitYieldBonus: number | null
+  effectivePlantId: number | null
+  fruitId: number | null
+  fruitName: string
+  saleMultiplier: number | null
+  incomes: HarvestForecastIncome[]
+}
+
 export interface Land {
   id: number
   plantName?: string
@@ -25,6 +50,8 @@ export interface Land {
   /** 2x2 作物在协议里占 4 个地块条目，从地块会带 occupiedByMaster=true。 */
   occupiedByMaster?: boolean
   masterLandId?: number
+  /** 单次收获预测；仅生长中/可收获作物由 /api/lands 下发，缺失或不适用时为 null。 */
+  harvestForecast?: HarvestForecast | null
   [key: string]: any
 }
 

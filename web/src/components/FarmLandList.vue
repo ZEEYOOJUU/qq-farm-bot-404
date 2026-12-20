@@ -1,26 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import MutantAnimationOverlay from '@/components/MutantAnimationOverlay.vue'
+import {
+  effectiveFarmLands,
+  formatRemain,
+  levelName,
+  levelShortName,
+  mutantIconUrl,
+  mutants,
+  mutantTitle,
+  stageText,
+} from '@/utils/farm-land-view'
 
 const props = defineProps<{
   lands: any[]
 }>()
 
 const GRID_CLASS = 'grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2'
-
-const STATUS_LABEL: Record<string, string> = {
-  harvestable: '可收获',
-  stealable: '可采摘',
-  harvested: '已成熟',
-  growing: '生长中',
-  dead: '已枯萎',
-  empty: '空地',
-  locked: '未解锁',
-}
-
-/** 土地等级名称与官方 LandLevel.json 对齐（1..6）。 */
-const LAND_LEVEL_SHORT_NAMES = ['普土', '红土', '黑土', '金土', '紫晶', '蓝晶']
-const LAND_LEVEL_NAMES = ['普通土地', '红土地', '黑土地', '金土地', '紫晶土地', '蓝晶土地']
 
 /** 卡片底色按土地等级区分。 */
 const LAND_LEVEL_CARD_CLASS = [
@@ -34,38 +30,11 @@ const LAND_LEVEL_CARD_CLASS = [
 
 const PROGRESS_GRADIENT = 'linear-gradient(90deg,#fb7185,#fb923c,#facc15,#4ade80,#38bdf8,#c084fc)'
 
-// 2x2 作物在协议里占 4 个地块条目，只保留主地块，避免同一作物出现四张卡。
-// 地块按编号 1..N 排，对应游戏里 4 列 × 6 行的土地布局。
-const rows = computed(() => (Array.isArray(props.lands) ? props.lands : [])
-  .filter(land => land && !land.occupiedByMaster)
-  .slice()
-  .sort((a, b) => Number(a.id) - Number(b.id)))
-
-function statusLabel(land: any) {
-  return STATUS_LABEL[String(land?.status || '')] || '未知'
-}
+// 2x2 作物只保留主地块，避免同一作物出现多张卡；地块按编号 1..N 排列。
+const rows = computed(() => effectiveFarmLands(props.lands))
 
 function imageUrl(land: any) {
   return String(land?.plantImage || land?.seedImage || '').trim()
-}
-
-// 只看信息，不追求精确：直接消费服务端给的剩余秒数，随父组件每秒递减。
-function formatRemain(sec: number) {
-  const total = Math.max(0, Math.floor(Number(sec) || 0))
-  if (!total)
-    return '—'
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = total % 60
-  return `${h > 0 ? `${h}:` : ''}${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
-/** 与牧场卡片的「阶段 · 倒计时」对齐，一行说清当前阶段。 */
-function stageText(land: any) {
-  const status = String(land?.status || '')
-  if (status === 'locked' || status === 'empty')
-    return statusLabel(land)
-  return String(land?.phaseName || '').trim() || statusLabel(land)
 }
 
 /**
@@ -90,16 +59,6 @@ function showProgress(land: any) {
   return status === 'growing' || status === 'harvestable' || status === 'stealable'
 }
 
-function levelShortName(land: any) {
-  const level = Math.max(1, Number(land?.level) || 1)
-  return LAND_LEVEL_SHORT_NAMES[level - 1] || String(level)
-}
-
-function levelName(land: any) {
-  const level = Math.max(1, Number(land?.level) || 1)
-  return LAND_LEVEL_NAMES[level - 1] || `${level}级土地`
-}
-
 function hasResonance(land: any) {
   return [5, 6].includes(Number(land?.level)) && mutants(land).length > 0
 }
@@ -111,35 +70,10 @@ function cardClass(land: any) {
   return land.status === 'locked' ? `${base} opacity-60` : base
 }
 
-/** 变异效果由后端按 mutant_config_ids 解析，名称与 tag 都在 effect 里。 */
-function mutants(land: any) {
-  return Array.isArray(land?.mutantEffects) ? land.mutantEffects : []
-}
-
 /** 状态图标组是否有内容；为空时整组与分隔线都不渲染。 */
 function hasNeeds(land: any) {
   return Boolean(land?.needWater || land?.needBug || land?.needWeed)
 }
-
-function mutantTitle(effect: any) {
-  const name = String(effect?.name || '变异')
-  const tag = String(effect?.tag || '')
-  return tag && tag !== '无' ? `${name} · ${tag}` : name
-}
-
-/**
- * 后端 mutantEffects 只下发 `icon`（Cocos 资源名去掉路径），没有现成图片 URL，
- * 与场景视图 LandCard 保持同一套拼接规则。
- */
-function mutantIconUrl(effect: any) {
-  const icon = String(effect?.icon || '').trim()
-  if (!icon)
-    return ''
-  return icon === 'lightning'
-    ? '/activity/rain-poem/lightning-sense.png?v=2'
-    : `/game-config/seed_images_named/mutant/${icon}.png`
-}
-
 </script>
 
 <template>

@@ -18,6 +18,7 @@ const {
     getMutantDisplayPlantId,
 } = require('../../config/gameConfig');
 const { toNum, toTimeSec, getServerTimeSec, log, logWarn } = require('../../utils/utils');
+const { calculateHarvestForecast } = require('./harvest-forecast');
 
 const MATURE_PHASE_RECORD_ID = 19;
 const { buildLandUpgradeDetail } = require('./land-upgrade');
@@ -325,6 +326,7 @@ function buildLandDetail(land: any, options: { friendMode?: boolean; landsMap?: 
         mutantConfigIds: [],
         mutantEffects: [],
         isMutated: false,
+        harvestForecast: null,
         purpleCrystalResonanceExpBonus: 0,
         interactionEffects: [],
         needInteractionCleanup: false,
@@ -398,6 +400,13 @@ function buildLandDetail(land: any, options: { friendMode?: boolean; landsMap?: 
         value1: int64String(status?.value_1),
         value2: int64String(status?.value_2),
     }));
+    const harvestForecast = status === 'growing' || status === 'harvestable'
+        ? calculateHarvestForecast({
+            plantId,
+            mutantConfigIds,
+            buff: sourceLand?.buff,
+        })
+        : null;
 
     return {
         ...base,
@@ -424,6 +433,7 @@ function buildLandDetail(land: any, options: { friendMode?: boolean; landsMap?: 
         mutantConfigIds,
         mutantEffects,
         isMutated: mutantConfigIds.length > 0,
+        harvestForecast,
         purpleCrystalResonanceExpBonus,
         interactionEffects: getPlantInteractionEffects(plant),
         needInteractionCleanup: hasOwnerCleanableInteraction(plant),

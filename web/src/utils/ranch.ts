@@ -63,6 +63,7 @@ export const RANCH_ACTIONS = [
   'place',
   'addGrass',
   'useCan',
+  'useItem',
   'feed',
   'produce',
   'harvest',
@@ -79,6 +80,8 @@ export const RANCH_ACTIONS = [
   'claimIllustrated',
   'research',
   'placeDecor',
+  'recallDecor',
+  'claimDecorReward',
   'claimDailyShare',
   'buyCan',
   'buyMall',
@@ -104,6 +107,7 @@ export const RANCH_ACTION_FIELDS: Record<RanchAction, string[]> = {
   /** 好友赠送牧草：带 hostGid 时后端会进入好友牧场，对对方牧草机执行 AddFeed。 */
   addGrass: ['facilityId', 'count', 'hostGid'],
   useCan: ['uid', 'count'],
+  useItem: ['uid', 'count'],
   // normalStage / organicStage / produceAfterFeed 是喂养专用参数，后端只在这两个动作里读；
   // 按桶类型分别对应普通罐头与有机罐头的使用时机，缺省时按「任意阶段」处理。
   feed: ['bucketType', 'all', 'ranchId', 'animalId', 'normalStage', 'organicStage', 'produceAfterFeed'],
@@ -125,6 +129,8 @@ export const RANCH_ACTION_FIELDS: Record<RanchAction, string[]> = {
   claimIllustrated: ['kind'],
   research: ['animalId'],
   placeDecor: ['uid'],
+  recallDecor: ['slot'],
+  claimDecorReward: ['slot'],
   claimDailyShare: [],
   /** 礼包商城与罐头商城走同一套购买协议，只是目录判据不同。 */
   buyMall: ['goodsId', 'count', 'slotType'],
@@ -147,6 +153,7 @@ export const RANCH_ACTION_REQUIRED: Record<RanchAction, string[][]> = {
   place: [['ranchId', 'itemId', 'count']],
   addGrass: [['facilityId', 'count']],
   useCan: [['uid', 'count']],
+  useItem: [['uid', 'count']],
   feed: [['all'], ['bucketType', 'ranchId', 'animalId']],
   produce: [['all'], ['ranchId', 'animalId']],
   harvest: [['all'], ['ranchId', 'animalId']],
@@ -163,6 +170,8 @@ export const RANCH_ACTION_REQUIRED: Record<RanchAction, string[][]> = {
   claimIllustrated: [['kind']],
   research: [['animalId']],
   placeDecor: [['uid']],
+  recallDecor: [['slot']],
+  claimDecorReward: [['slot']],
   claimDailyShare: [],
   buyMall: [['goodsId', 'count']],
   setItemLock: [['locked', 'uid'], ['locked', 'itemUids']],
@@ -188,6 +197,8 @@ export const RANCH_FIELD_LABELS: Record<string, string> = {
   itemId: '幼崽',
   animalId: '动物',
   uid: '物品批次',
+  /** 闪耀动物装扮位编号。 */
+  slot: '装扮位',
   /** 批量锁定时的多批次列表。 */
   itemUids: '物品批次列表',
   /** setItemLock 的方向：true 上锁、false 解锁。 */
@@ -703,6 +714,7 @@ function mapBagItem(raw: any) {
     type: number(item.type, 0) || 0,
     sellPrices: toItems(item.sellPrices),
     canSell: item.canSell === true,
+    canUse: item.canUse === true,
     can: item.can && typeof item.can === 'object' ? item.can : null,
     animalId: nullableNumber(item.animalId),
     giantCub: item.giantCub === true,
@@ -1026,6 +1038,10 @@ export interface RanchDecorEntry {
   score: number
   tier: number
   tierName: string
+  pendingGifts: number
+  dropAmount: number
+  nextDropAtMs: number
+  dropIntervalMs: number
 }
 
 export interface RanchDecorBuff {
@@ -1047,6 +1063,9 @@ export interface RanchDecor {
   entries: RanchDecorEntry[]
   buffs: RanchDecorBuff[]
   hasBuff: boolean
+  pendingGifts: number
+  nextDropAtMs: number
+  giftItem: RanchItem | null
   updatedAtMs: number
 }
 
@@ -1102,6 +1121,10 @@ function mapRanchDecor(raw: unknown): RanchDecor | null {
     score: number(entry?.score, 0) || 0,
     tier: number(entry?.tier, 0) || 0,
     tierName: text(entry?.tierName) || '未知',
+    pendingGifts: number(entry?.pendingGifts, 0) || 0,
+    dropAmount: number(entry?.dropAmount, 0) || 0,
+    nextDropAtMs: number(entry?.nextDropAtMs, 0) || 0,
+    dropIntervalMs: number(entry?.dropIntervalMs, 0) || 0,
   })
   const placed = list(decor.placed).map(mapEntry).sort((a, b) => a.slot - b.slot)
   const available = list(decor.available).map(mapEntry)
@@ -1123,6 +1146,9 @@ function mapRanchDecor(raw: unknown): RanchDecor | null {
       percent: number(buff.percent, 0) || 0,
     })),
     hasBuff: decor.hasBuff === true,
+    pendingGifts: number(decor.pendingGifts, 0) || 0,
+    nextDropAtMs: number(decor.nextDropAtMs, 0) || 0,
+    giftItem: decor.giftItem ? toItems([decor.giftItem])[0] || null : null,
     updatedAtMs: number(decor.updatedAtMs, 0) || 0,
   }
 }
@@ -1408,7 +1434,7 @@ export type RanchAutomationGroup = 'own' | 'friend' | 'reward'
  * 总开关只负责门控组内动作，不随任一子动作开关变化，也不会在关闭时清空子动作。
  */
 export const RANCH_AUTOMATION_GROUPS: ReadonlyArray<{ key: RanchAutomationGroup, title: string, detail: string, masterKey: string }> = [
-  { key: 'own', title: '自家牧场', detail: '收获、催产、补栏、升级、出售、牧草、罐头、清理与集市兑换', masterKey: 'ranch_own_enabled' },
+  { key: 'own', title: '自家牧场', detail: '收获、催产、补栏、升级、出售、牧草、罐头、清理、培育、闪耀装扮与集市兑换', masterKey: 'ranch_own_enabled' },
   { key: 'friend', title: '好友牧场', detail: '总开关控制偷取、清理、抚摸与放蚊子；各动作可独立开关，每轮巡查最多拜访三位好友', masterKey: 'ranch_friend_enabled' },
   { key: 'reward', title: '每日奖励', detail: '领取牧场任务奖励、图鉴奖励、每日分享礼包与商店福利', masterKey: 'ranch_reward_enabled' },
 ]
@@ -1429,6 +1455,9 @@ export const RANCH_AUTOMATION_SWITCHES: ReadonlyArray<{ key: string, label: stri
   { key: 'ranch_feed_normal', label: '自动普通罐头加速', desc: '用普通罐头桶加速还可使用普通罐头的动物', group: 'own' },
   { key: 'ranch_feed_organic', label: '自动有机罐头加速', desc: '用有机罐头桶加速，含已用过普通罐头的动物', group: 'own' },
   { key: 'ranch_clean', label: '自动清理栏舍', desc: '清理自家栏舍的蚊子、便便', group: 'own' },
+  { key: 'ranch_lab_auto', label: '自动培育闪耀幼崽', desc: '在动物培育所按本周培育方案自动研究，消耗对应松果或点券并占用当周次数', group: 'own' },
+  { key: 'ranch_decor_place', label: '自动放置闪耀动物装扮', desc: '有空装扮位时按品阶从高到低自动放置背包中的闪耀成体', group: 'own' },
+  { key: 'ranch_decor_gift', label: '自动领取闪耀动物礼包', desc: '自动领取已放置闪耀动物掉落的闪耀礼包', group: 'own' },
   // 20 级升到 21 级时服务端下发 state=3 的一级棚，必须单独发激活请求。
   // 激活本身免费，但会改动账号状态，所以和补栏、升级一样默认关闭。
   { key: 'ranch_activate_shed', label: '自动解锁一级棚', desc: '牧场 21 级后服务端下发的一级棚需要单独解锁，解锁免费但会改动账号状态', group: 'own' },
@@ -1476,6 +1505,9 @@ export const RANCH_AUTOMATION_DEFAULTS = {
   // 有机罐头默认留到快收获时再用：成熟期离收获不足 10 分钟才投，长度不会被收获重置。
   ranch_feed_organic_stage: 'near_harvest' as RanchFeedStage,
   ranch_clean: false,
+  ranch_lab_auto: false,
+  ranch_decor_place: false,
+  ranch_decor_gift: true,
   // 解锁一级棚免费，但仍会改动账号状态，按保守默认关闭；上游默认开启。
   ranch_activate_shed: false,
   // 好友牧场独立总开关，只门控好友动作；旧配置中已有好友动作开启时由后端/前端迁移为开启。

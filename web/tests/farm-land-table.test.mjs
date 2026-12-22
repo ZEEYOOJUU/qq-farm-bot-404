@@ -11,30 +11,32 @@ function read(relative) {
   return fs.readFileSync(path.join(ROOT, relative), 'utf8')
 }
 
-test('土地列表按需求顺序显示八个只读列', () => {
+test('土地列表按需求顺序显示九个只读列', () => {
   const table = read('web/src/components/FarmLandTable.vue')
   const headers = [...table.matchAll(/<th scope="col"[^>]*>\s*([^<]+?)\s*<\/th>/g)]
     .map(match => match[1].trim())
   assert.deepEqual(headers, [
-    '地块编号',
-    '种植作物名称',
-    '作物第几季',
-    '作物所处阶段',
-    '成熟倒计时',
-    '作物变异（图标）',
-    '作物经验',
-    '作物收入',
+    '地块',
+    '名称',
+    '季段',
+    '阶段',
+    '倒计时',
+    '变异',
+    '预计数量',
+    '预计经验',
+    '预计收入',
   ])
   assert.match(table, /<caption class="sr-only">\s*土地详情列表/)
   assert.match(table, /<th scope="row"/)
   assert.match(table, /overflow-x-auto/)
-  assert.match(table, /min-w-\[1080px\]/)
+  assert.match(table, /min-w-\[940px\] table-fixed/)
+  assert.equal([...table.matchAll(/<col style="width:/g)].length, 9)
   // 纯展示，不提供任何操作入口。
   assert.doesNotMatch(table, /@click=/)
   assert.doesNotMatch(table, /<button/)
 })
 
-test('土地列表复用有效行、作物名称、季数、阶段、倒计时和变异图标', () => {
+test('土地列表复用有效行、作物名称、季数、阶段、倒计时，并将变异改为紧凑文字标签', () => {
   const table = read('web/src/components/FarmLandTable.vue')
   assert.match(table, /const rows = computed\(\(\) => effectiveFarmLands\(props\.lands\)\)/)
   assert.match(table, /v-for="land in rows"/)
@@ -44,22 +46,31 @@ test('土地列表复用有效行、作物名称、季数、阶段、倒计时�
   assert.match(table, /stageText\(land\)/)
   assert.match(table, /countdownText\(land\)/)
   assert.match(table, /v-for="effect in mutants\(land\)"/)
-  assert.match(table, /:src="mutantIconUrl\(effect\)"/)
   assert.match(table, /:title="mutantTitle\(effect\)"/)
-  assert.match(table, /role="img"/)
-  assert.match(table, /:aria-label="mutantTitle\(effect\)"/)
+  assert.match(table, /\{\{ effect\.name \|\| '变异' \}\}/)
+  assert.match(table, /v-if="mutants\(land\)\.length" class="flex max-w-28 flex-wrap items-center gap-1"/)
+  assert.match(table, /border-purple-200/)
+  assert.match(table, /rounded bg-purple-50/)
+  assert.match(table, /text-\[11px\]/)
+  assert.doesNotMatch(table, /mutantIconUrl/)
+  assert.doesNotMatch(table, /<img/)
+  assert.doesNotMatch(table, /role="img"/)
   // 自家土地不显示偷取标记。
   assert.doesNotMatch(table, /可偷/)
 })
 
-test('土地列表消费后端预测并支持多币种收入', () => {
+test('土地列表展示预计数量、经验与多币种收入，加成提示使用百分比', () => {
   const table = read('web/src/components/FarmLandTable.vue')
+  const view = read('web/src/utils/farm-land-view.ts')
   const store = read('web/src/stores/farm.ts')
   assert.match(store, /export interface HarvestForecastIncome/)
   assert.match(store, /export interface HarvestForecast/)
   assert.match(store, /harvestForecast\?: HarvestForecast \| null/)
   assert.match(table, /import type \{ HarvestForecast, HarvestForecastIncome, Land \} from '@\/stores\/farm'/)
   assert.match(table, /land\.harvestForecast/)
+  assert.match(table, /function forecastFruitCount\(land: Land\)/)
+  assert.match(table, /formatFarmNumber\(forecastOf\(land\)\?\.fruitCount\)/)
+  assert.match(table, /forecastFruitCount\(land\)/)
   assert.match(table, /forecastExp\(land\)/)
   assert.match(table, /v-for="income in forecastIncomes\(land\)"/)
   assert.match(table, /:key="income\.currencyId"/)
@@ -68,7 +79,13 @@ test('土地列表消费后端预测并支持多币种收入', () => {
   assert.match(table, /:title="forecastTitle\(land\)"/)
   assert.match(table, /变异售价倍率/)
   assert.match(table, /享受土地产量加成/)
+  assert.match(table, /享受土地产量加成 \+\$\{formatBonusPercent\(titleForecast\.fruitYieldBonus\)\}/)
   assert.match(table, /忽略土地产量加成/)
+  assert.match(table, /\(1 \+ \$\{formatBonusPercent\(titleForecast\.expBonus\)\}\)/)
+  assert.match(view, /export function formatBonusPercent\(value: unknown\)/)
+  assert.match(view, /numeric \/ 100/)
+  assert.match(view, /toFixed\(2\)/)
+  assert.match(view, /return `\$\{Number\(\(numeric \/ 100\)\.toFixed\(2\)\)\}%`/)
   assert.match(table, /按单次收获毛收入估算，不扣种子成本/)
 })
 

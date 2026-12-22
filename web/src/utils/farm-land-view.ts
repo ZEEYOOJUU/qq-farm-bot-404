@@ -112,3 +112,13 @@ export function formatFarmNumber(value: unknown) {
     return '—'
   return numeric.toLocaleString('zh-CN')
 }
+
+/** 土地加成统一以万分之一存储；展示时换算为百分比，最多保留两位小数。 */
+export function formatBonusPercent(value: unknown) {
+  if (value === null || value === undefined || value === '')
+    return '—'
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric))
+    return '—'
+  return `${Number((numeric / 100).toFixed(2))}%`
+}

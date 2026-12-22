@@ -5,11 +5,11 @@ import {
   countdownText,
   cropName,
   effectiveFarmLands,
+  formatBonusPercent,
   formatFarmNumber,
   landLevelIndex,
   levelName,
   levelShortName,
-  mutantIconUrl,
   mutants,
   mutantTitle,
   seasonText,
@@ -32,6 +32,10 @@ function forecastExp(land: Land) {
   return formatFarmNumber(forecastOf(land)?.exp)
 }
 
+function forecastFruitCount(land: Land) {
+  return formatFarmNumber(forecastOf(land)?.fruitCount)
+}
+
 function forecastIncomes(land: Land): HarvestForecastIncome[] {
   const incomes = forecastOf(land)?.incomes
   return Array.isArray(incomes) ? incomes : []
@@ -49,7 +53,7 @@ function forecastTitle(land: Land) {
 
   const lines: string[] = []
   if (titleForecast.exp !== null) {
-    lines.push(`单次经验：基础 ${formatFarmNumber(titleForecast.expBase)} × (10000 + ${formatFarmNumber(titleForecast.expBonus)}) ÷ 10000 = ${formatFarmNumber(titleForecast.exp)}`)
+    lines.push(`单次经验：基础 ${formatFarmNumber(titleForecast.expBase)} × (1 + ${formatBonusPercent(titleForecast.expBonus)}) = ${formatFarmNumber(titleForecast.exp)}`)
   }
   else {
     lines.push('单次经验：缺少当前土地经验加成或作物配置')
@@ -58,7 +62,7 @@ function forecastTitle(land: Land) {
   if (titleForecast.fruitCount !== null) {
     const fruitName = titleForecast.fruitName ? `（${titleForecast.fruitName}）` : ''
     const landPart = titleForecast.fruitLandYieldApplied
-      ? `享受土地产量加成 ${formatFarmNumber(titleForecast.fruitYieldBonus)}`
+      ? `享受土地产量加成 +${formatBonusPercent(titleForecast.fruitYieldBonus)}`
       : '忽略土地产量加成'
     lines.push(`单次果实：基础 ${formatFarmNumber(titleForecast.fruitBaseCount)} + ${formatFarmNumber(titleForecast.fruitCountAdd)}，× ${formatFarmNumber(titleForecast.fruitCountMultiplier)}，${landPart} → ${formatFarmNumber(titleForecast.fruitCount)} 个${fruitName}`)
   }
@@ -84,35 +88,49 @@ function forecastTitle(land: Land) {
     </div>
 
     <div v-else class="overflow-x-auto border border-gray-200 rounded-lg bg-white dark:border-gray-700 dark:bg-gray-800">
-      <table class="w-full min-w-[1080px] border-collapse text-left text-sm">
+      <table class="w-full min-w-[940px] table-fixed border-collapse text-left text-sm">
         <caption class="sr-only">
           土地详情列表
         </caption>
+        <colgroup>
+          <col style="width: 84px">
+          <col style="width: 150px">
+          <col style="width: 72px">
+          <col style="width: 84px">
+          <col style="width: 88px">
+          <col style="width: 112px">
+          <col style="width: 82px">
+          <col style="width: 84px">
+          <col style="width: 170px">
+        </colgroup>
         <thead class="bg-gray-50 text-xs text-gray-500 dark:bg-gray-900/70 dark:text-gray-400">
           <tr>
-            <th scope="col" class="whitespace-nowrap px-4 py-3 font-semibold">
-              地块编号
+            <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">
+              地块
             </th>
-            <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold">
-              种植作物名称
+            <th scope="col" class="whitespace-nowrap px-2.5 py-2.5 font-semibold">
+              名称
             </th>
-            <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold">
-              作物第几季
+            <th scope="col" class="whitespace-nowrap px-2.5 py-2.5 font-semibold">
+              季段
             </th>
-            <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold">
-              作物所处阶段
+            <th scope="col" class="whitespace-nowrap px-2.5 py-2.5 font-semibold">
+              阶段
             </th>
-            <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold">
-              成熟倒计时
+            <th scope="col" class="whitespace-nowrap px-2.5 py-2.5 font-semibold">
+              倒计时
             </th>
-            <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold">
-              作物变异（图标）
+            <th scope="col" class="whitespace-nowrap px-2.5 py-2.5 font-semibold">
+              变异
             </th>
-            <th scope="col" class="whitespace-nowrap px-3 py-3 text-right font-semibold">
-              作物经验
+            <th scope="col" class="whitespace-nowrap px-2.5 py-2.5 text-right font-semibold">
+              预计数量
             </th>
-            <th scope="col" class="whitespace-nowrap px-4 py-3 text-right font-semibold">
-              作物收入
+            <th scope="col" class="whitespace-nowrap px-2.5 py-2.5 text-right font-semibold">
+              预计经验
+            </th>
+            <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
+              预计收入
             </th>
           </tr>
         </thead>
@@ -124,7 +142,7 @@ function forecastTitle(land: Land) {
             :class="{ 'opacity-60': land.status === 'locked' }"
             :data-level="landLevelIndex(land)"
           >
-            <th scope="row" class="whitespace-nowrap px-4 py-3 align-middle font-normal">
+            <th scope="row" class="whitespace-nowrap px-3 py-2 align-middle font-normal">
               <div class="flex items-center gap-2">
                 <span class="font-mono text-gray-900 font-semibold dark:text-gray-100">#{{ land.id }}</span>
                 <span
@@ -135,9 +153,9 @@ function forecastTitle(land: Land) {
                 </span>
               </div>
             </th>
-            <td class="px-3 py-3 align-middle">
-              <div class="flex min-w-0 items-center gap-1.5">
-                <span class="max-w-40 truncate text-gray-900 font-medium dark:text-gray-100" :title="cropName(land)">
+            <td class="px-2.5 py-2 align-middle">
+              <div class="flex min-w-0 items-center gap-1">
+                <span class="min-w-0 flex-1 truncate text-gray-900 font-medium dark:text-gray-100" :title="cropName(land)">
                   {{ cropName(land) }}
                 </span>
                 <span
@@ -146,39 +164,41 @@ function forecastTitle(land: Land) {
                 >2x2</span>
               </div>
             </td>
-            <td class="whitespace-nowrap px-3 py-3 align-middle text-gray-600 tabular-nums dark:text-gray-300">
+            <td class="whitespace-nowrap px-2.5 py-2 align-middle text-gray-600 tabular-nums dark:text-gray-300">
               {{ seasonText(land) }}
             </td>
-            <td class="px-3 py-3 align-middle">
+            <td class="px-2.5 py-2 align-middle">
               <span class="inline-block max-w-28 whitespace-normal break-words leading-5 text-gray-600 dark:text-gray-300" :title="stageText(land)">
                 {{ stageText(land) }}
               </span>
             </td>
-            <td class="whitespace-nowrap px-3 py-3 align-middle font-mono text-gray-600 tabular-nums dark:text-gray-300">
+            <td class="whitespace-nowrap px-2.5 py-2 align-middle font-mono text-gray-600 tabular-nums dark:text-gray-300">
               {{ countdownText(land) }}
             </td>
-            <td class="px-3 py-3 align-middle">
-              <div v-if="mutants(land).length" class="flex max-w-44 flex-wrap items-center gap-1.5">
+            <td class="px-2.5 py-2 align-middle">
+              <div v-if="mutants(land).length" class="flex max-w-28 flex-wrap items-center gap-1">
                 <span
                   v-for="effect in mutants(land)"
                   :key="`${land.id}-${effect.id}`"
-                  role="img"
-                  :aria-label="mutantTitle(effect)"
                   :title="mutantTitle(effect)"
-                  class="flex h-6 w-6 flex-none items-center justify-center overflow-hidden border border-purple-400 rounded-full bg-white/70 dark:bg-gray-900/60"
+                  class="inline-flex max-w-full items-center truncate border border-purple-200 rounded bg-purple-50 px-1.5 py-0.5 text-[11px] text-purple-700 font-medium leading-4 dark:border-purple-800 dark:bg-purple-950/40 dark:text-purple-300"
                 >
-                  <img v-if="mutantIconUrl(effect)" :src="mutantIconUrl(effect)" alt="" class="h-4 w-4 object-contain" loading="lazy" referrerpolicy="no-referrer">
-                  <span v-else class="i-carbon-star text-purple-600" />
+                  {{ effect.name || '变异' }}
                 </span>
               </div>
               <span v-else class="text-gray-400">—</span>
             </td>
-            <td class="whitespace-nowrap px-3 py-3 text-right align-middle" :title="forecastTitle(land)">
+            <td class="whitespace-nowrap px-2.5 py-2 text-right align-middle" :title="forecastTitle(land)">
+              <span class="font-mono text-sky-700 font-semibold tabular-nums dark:text-sky-300">
+                {{ forecastFruitCount(land) }}
+              </span>
+            </td>
+            <td class="whitespace-nowrap px-2.5 py-2 text-right align-middle" :title="forecastTitle(land)">
               <span class="font-mono text-purple-700 font-semibold tabular-nums dark:text-purple-300">
                 {{ forecastExp(land) }}
               </span>
             </td>
-            <td class="whitespace-nowrap px-4 py-3 text-right align-middle" :title="forecastTitle(land)">
+            <td class="whitespace-nowrap px-3 py-2 text-right align-middle" :title="forecastTitle(land)">
               <div v-if="forecastIncomes(land).length" class="flex flex-col items-end gap-0.5">
                 <span
                   v-for="income in forecastIncomes(land)"

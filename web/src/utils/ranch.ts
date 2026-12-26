@@ -1058,6 +1058,22 @@ export interface RanchLab {
   resetTimeMs: number
   levelCode: number
   animals: RanchLabAnimal[]
+  auto: RanchLabAutoStatus | null
+}
+
+export interface RanchLabAutoStatus {
+  configured: boolean
+  enabled: boolean
+  paused: boolean
+  status: 'off' | 'active' | 'disabled' | 'goal_complete' | 'waiting_reset' | string
+  label: string
+  pausedUntilMs: number | null
+  resetAtMs: number | null
+  plan: string
+  bookTarget: string
+  bookScope: string
+  animalId: number
+  allowCoupon: boolean
 }
 
 export interface RanchDecorEntry {
@@ -1126,6 +1142,22 @@ function mapRanchLab(raw: unknown): RanchLab | null {
     paidPrice: number(lab.paidPrice, 0) || 0,
     resetTimeMs: number(lab.resetTimeMs, 0) || 0,
     levelCode: number(lab.levelCode, 0) || 0,
+    auto: lab.auto && typeof lab.auto === 'object'
+      ? {
+          configured: lab.auto.configured === true,
+          enabled: lab.auto.enabled === true,
+          paused: lab.auto.paused === true,
+          status: text(lab.auto.status) || 'off',
+          label: text(lab.auto.label) || '未开启',
+          pausedUntilMs: lab.auto.pausedUntilMs === null || lab.auto.pausedUntilMs === undefined ? null : (number(lab.auto.pausedUntilMs, 0) || null),
+          resetAtMs: lab.auto.resetAtMs === null || lab.auto.resetAtMs === undefined ? null : (number(lab.auto.resetAtMs, 0) || null),
+          plan: text(lab.auto.plan) || 'illustrated',
+          bookTarget: text(lab.auto.bookTarget) || 'simple',
+          bookScope: text(lab.auto.bookScope) || 'all',
+          animalId: number(lab.auto.animalId, 0) || 0,
+          allowCoupon: lab.auto.allowCoupon === true,
+        }
+      : null,
     animals: list(lab.animals).map((animal: any) => ({
       id: number(animal.id, 0) || 0,
       name: text(animal.name) || `动物${animal.id}`,
@@ -1548,6 +1580,11 @@ export const RANCH_AUTOMATION_DEFAULTS = {
   ranch_feed_organic_stage: 'near_harvest' as RanchFeedStage,
   ranch_clean: false,
   ranch_lab_auto: false,
+  ranch_lab_allow_coupon: false,
+  ranch_lab_plan: 'illustrated',
+  ranch_lab_book_target: 'simple',
+  ranch_lab_book_scope: 'all',
+  ranch_lab_animal: 0,
   ranch_decor_place: false,
   ranch_decor_gift: true,
   // 每日自动打开背包里的闪耀礼包（300001），与后端默认值一致。
@@ -1657,6 +1694,26 @@ export const RANCH_BAG_FALLBACK_OPTIONS: Array<{ value: string, label: string, d
 export const RANCH_GIANT_BOOK_FALLBACK_OPTIONS: Array<{ value: string, label: string, desc: string }> = [
   { value: 'level', label: '按等级优先', desc: '没有可购买的未点亮目标时回退到等级优先' },
   { value: 'preferred', label: '按指定动物', desc: '没有可购买的未点亮目标时养殖窝/棚指定动物' },
+]
+
+/** 动物培育所自动培育方案，与后端 RANCH_LAB_PLANS 一一对应。 */
+export const RANCH_LAB_PLAN_OPTIONS: Array<{ value: string, label: string, desc: string }> = [
+  { value: 'illustrated', label: '补图鉴', desc: '按选定图鉴目标选当前最值得培育的动物，每次培育后重新读取图鉴并评估下一只。' },
+  { value: 'fixed', label: '固定培育一种动物', desc: '始终培育指定动物，不设图鉴完成停止条件，直到本周可用次数用完或资源不足。' },
+  { value: 'profit', label: '按收益自动选择', desc: '比较直接卖幼崽与养成体卖产物的单次净金券收益，取较高者在已解锁且可培育的动物中选收益最高者。' },
+]
+
+/** 方案 1 的图鉴完成目标，与后端 RANCH_LAB_BOOK_TARGETS 一一对应。 */
+export const RANCH_LAB_BOOK_TARGET_OPTIONS: Array<{ value: string, label: string, desc: string }> = [
+  { value: 'simple', label: '简单图鉴', desc: '全部闪耀动物的 20 个色系格都至少点亮一次（收集过即可，不看品阶与分数）。' },
+  { value: 'advanced', label: '高级图鉴', desc: '全部闪耀动物的 20 个色系格都达到「极曜」（tier=5）才停止；优先培育当前成色最低、离极曜差距最大的动物。' },
+  { value: 'perfect', label: '完美图鉴', desc: '全部闪耀动物的 20 个色系格分数都达到 10000 分；未激活色系按 0 分计，优先培育五色中最低分最低的动物。' },
+]
+
+/** 方案 1 的培育范围，与后端 RANCH_LAB_BOOK_SCOPES 一一对应。 */
+export const RANCH_LAB_BOOK_SCOPE_OPTIONS: Array<{ value: string, label: string, desc: string }> = [
+  { value: 'all', label: '全部轮询培育', desc: '每次培育后重新评估全部已解锁的闪耀动物，按目标规则选择当前最优的一只。' },
+  { value: 'single', label: '单独指定培育', desc: '只培育指定动物；达到所选图鉴目标后停止，期间每次仍会重新检查该动物的最新图鉴数据。' },
 ]
 
 /**

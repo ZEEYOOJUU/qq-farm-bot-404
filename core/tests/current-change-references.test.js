@@ -336,6 +336,9 @@ const CHANGED_PATHS = [
   'web/src/utils/runtime-log.ts',
   'web/src/views/Friends.vue',
   'web/src/views/activity-center/WinterWishPage.vue',
+  // 2026-12-27：自动培育闪耀幼崽方案、点券开关、暂停调度与前后对照归档
+  'core/src/services/ranch/lab-auto-state.ts',
+  'docs/ranch-lab-auto-plan.md',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

@@ -14,7 +14,7 @@ import { CHARITY_FLOWER_ACTIVITY_WINDOW, CHUANSHU_ACTIVITY_WINDOW, isWithinActiv
 import { useRanchStore } from '@/stores/ranch'
 import { useFriendStore } from '@/stores/friend'
 import { mysteryShopSelectionSummary } from '@/utils/mystery-shop'
-import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
+import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_LAB_BOOK_SCOPE_OPTIONS, RANCH_LAB_BOOK_TARGET_OPTIONS, RANCH_LAB_PLAN_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
 
 type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'rare_shop' | 'activity' | 'ranch'
 
@@ -108,6 +108,16 @@ const ranchNeedsPreferred = computed(() => ranchUsesPreferredAnimal(
 ))
 const ranchCoopOptions = computed(() => ranchAnimalOptions('窝'))
 const ranchShedOptions = computed(() => ranchAnimalOptions('棚'))
+const ranchLabAnimalOptions = computed(() => [
+  { label: '请选择可培育的闪耀动物', value: 0 },
+  ...ranchStore.animalOptions.filter(item => item.shine).map(item => ({ label: item.label, value: item.value })),
+])
+const ranchLabControlsDisabled = computed(() => props.saving || automation.value.automation.ranch_own_enabled !== true || automation.value.automation.ranch_enabled !== true)
+const ranchLabPlanHint = computed(() => RANCH_LAB_PLAN_OPTIONS.find(item => item.value === automation.value.automation.ranch_lab_plan)?.desc || RANCH_LAB_PLAN_OPTIONS[0]?.desc || '')
+const ranchLabBookTargetHint = computed(() => RANCH_LAB_BOOK_TARGET_OPTIONS.find(item => item.value === automation.value.automation.ranch_lab_book_target)?.desc || RANCH_LAB_BOOK_TARGET_OPTIONS[0]?.desc || '')
+const ranchLabBookScopeHint = computed(() => RANCH_LAB_BOOK_SCOPE_OPTIONS.find(item => item.value === automation.value.automation.ranch_lab_book_scope)?.desc || RANCH_LAB_BOOK_SCOPE_OPTIONS[0]?.desc || '')
+const ranchLabNeedsAnimal = computed(() => automation.value.automation.ranch_lab_plan === 'fixed'
+  || automation.value.automation.ranch_lab_plan === 'illustrated' && automation.value.automation.ranch_lab_book_scope === 'single')
 
 function ranchAnimalOptions(kind: string) {
   // 后端会拒绝窝/棚类型不匹配的动物，这里只列对应类型的可选项，避免必然失败的保存。
@@ -1049,6 +1059,110 @@ watch(() => props.currentAccountId, loadQixiFriends)
                   好友动作会真实进入好友牧场并在对方牧场内操作，抚摸与放蚊子受每日次数限制；后台每轮巡查最多拜访三位好友。
                   每日抚摸按好友牧场等级从高到低依次进行，前一位没有可抚摸的动物或次数用完后自动顺延到下一位，次日零点（北京时间）重新从最高等级的好友开始。
                 </p>
+              </section>
+
+              <section v-if="automation.automation.ranch_lab_auto === true" class="border border-gray-100 rounded-lg p-4 space-y-4 dark:border-gray-700">
+                <div>
+                  <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
+                    自动培育闪耀幼崽方案
+                  </div>
+                  <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                    每次培育成功后都会重新读取数据并评估下一只。五色为黄金、紫晶、蓝晶、白晶、黑晶；未收集的色系统一按 0 分 / 未点亮计算。
+                  </p>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <div class="space-y-1">
+                    <BaseSelect
+                      v-model="automation.automation.ranch_lab_plan"
+                      label="培育方案"
+                      :options="RANCH_LAB_PLAN_OPTIONS"
+                      :disabled="ranchLabControlsDisabled"
+                    />
+                    <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                      {{ ranchLabPlanHint }}
+                    </p>
+                  </div>
+                  <div class="flex items-start justify-between gap-4 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700 dark:bg-gray-900/40">
+                    <div class="min-w-0">
+                      <div class="text-sm text-gray-800 font-medium leading-5 dark:text-gray-200">
+                        允许使用点券培育
+                      </div>
+                      <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                        关闭时只使用松果培育次数；开启后松果次数用完会继续使用点券培育次数。两种方式都会额外消耗金券。
+                      </p>
+                    </div>
+                    <BaseSwitch
+                      v-model="automation.automation.ranch_lab_allow_coupon"
+                      class="shrink-0"
+                      :disabled="ranchLabControlsDisabled"
+                      aria-label="允许使用点券培育"
+                    />
+                  </div>
+                </div>
+
+                <div v-if="automation.automation.ranch_lab_plan === 'illustrated'" class="grid gap-3 sm:grid-cols-2">
+                  <div class="space-y-1">
+                    <BaseSelect
+                      v-model="automation.automation.ranch_lab_book_target"
+                      label="图鉴目标"
+                      :options="RANCH_LAB_BOOK_TARGET_OPTIONS"
+                      :disabled="ranchLabControlsDisabled"
+                    />
+                    <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                      {{ ranchLabBookTargetHint }}
+                    </p>
+                  </div>
+                  <div class="space-y-1">
+                    <BaseSelect
+                      v-model="automation.automation.ranch_lab_book_scope"
+                      label="培育范围"
+                      :options="RANCH_LAB_BOOK_SCOPE_OPTIONS"
+                      :disabled="ranchLabControlsDisabled"
+                    />
+                    <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                      {{ ranchLabBookScopeHint }}
+                    </p>
+                  </div>
+                </div>
+
+                <p
+                  v-if="automation.automation.ranch_lab_plan === 'illustrated' && automation.automation.ranch_lab_book_target === 'perfect'"
+                  class="border border-amber-200 rounded-lg bg-amber-50/80 px-3 py-2 text-xs text-amber-700 leading-5 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
+                >
+                  注意：完美图鉴资源消耗非常多。需要把全部闪耀动物的 20 格都培育到 10000 分；未激活色系按 0 分，且会循环培育当前最低分动物直到全部满分，请先确认松果、点券与金券充足。
+                </p>
+
+                <div v-if="ranchLabNeedsAnimal" class="grid gap-3 sm:grid-cols-2">
+                  <div class="space-y-1">
+                    <BaseSelect
+                      v-model="automation.automation.ranch_lab_animal"
+                      label="指定闪耀动物"
+                      placeholder="请选择可培育的闪耀动物"
+                      :options="ranchLabAnimalOptions"
+                      :disabled="ranchLabControlsDisabled"
+                    />
+                    <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                      {{ automation.automation.ranch_lab_plan === 'fixed'
+                        ? '固定培育这一种动物，不因图鉴达标停止，直到本周可用次数用完或资源不足。'
+                        : '只培育这一只动物；完成判据只看它的五个色系格，达到目标后进入休眠。' }}
+                    </p>
+                  </div>
+                  <p v-if="ranchStore.animalOptions.length === 0" class="text-xs text-amber-600 leading-5 dark:text-amber-400">
+                    动物清单未加载成功，暂无法选择闪耀动物；请刷新或重新打开牧场设置。
+                  </p>
+                </div>
+
+                <div class="space-y-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  <p v-if="automation.automation.ranch_lab_plan === 'illustrated'">
+                    补图鉴规则：简单图鉴要求全部动物 20 格均点亮；高级图鉴要求全部 20 格达到极曜（tier=5）；完美图鉴要求全部 20 格分数达到 10000。全部轮询时，简单目标按品阶高→缺色多→需求等级高→ID 大选择，高级目标按最低成色低→离极曜总档位差大→品阶→等级→ID 选择，完美目标按五色最低分低→品阶→等级→ID 选择。
+                  </p>
+                  <p v-if="automation.automation.ranch_lab_plan === 'profit'">
+                    收益口径：直接卖幼崽净收益 = 幼崽金券售价 − 单次培育金券成本；养成体卖产物净收益 = 成体产物金券售价 − 同一笔培育金券成本。取二者较高值作为该动物单次净收益，不重复扣成本，只在当前已解锁且可培育的动物中选净收益最高者。
+                  </p>
+                  <p>
+                    暂停规则：只用松果达到 3 次、或允许点券后达到全部 6 次、或图鉴目标达成后停止查询闪耀图鉴和培育所；次数耗尽按服务端重置时间（缺失时每 6 小时）加每账号 1~15 分钟随机延迟后重试。暂停期间若没有其它牧场任务，不进入牧场场景；修改方案、目标、范围、指定动物或点券开关会立即重新评估。
+                  </p>
+                </div>
               </section>
 
               <section v-if="automation.automation.ranch_buy === true" class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">

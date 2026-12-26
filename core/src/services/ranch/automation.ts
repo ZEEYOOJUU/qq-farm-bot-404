@@ -14,12 +14,13 @@ const { cubMap, quantity } = require('./model');
 const { prepareAction, operate } = require('./actions');
 const { getGiantBookEntries } = require('./book');
 const { selectGiantBookTarget, resolveRanchAnimalStrategy } = require('./giant-book-target');
-const { getServerTimeSec, log, randomDelay } = require('../../utils/utils');
+const { getServerTimeSec, log, randomDelay, formatSystemDateTime24 } = require('../../utils/utils');
 const { getShopGoodsById } = require('../../config/gameConfig');
 const reservations = require('./operation-state');
 const { getAmbientSendContext, runWithSendContext } = require('./context');
 const daily = require('./daily');
 const interactions = require('./friends');
+const labAutoState = require('./lab-auto-state');
 
 let nextCheckAt = 0;
 // 上一轮巡查结束时间，用于 SCENE_REENTRY_MS 之外再给图鉴/一级棚留出快速复查窗口。
@@ -208,10 +209,15 @@ function getRoutineState(): any {
     );
     const ownOn = ownMasterOn(auto);
     const rewardOn = rewardMasterOn(auto);
+    const labAutoConfigured = ownOn && auto.ranch_lab_auto === true;
+    const labPause = labAutoConfigured
+        ? labAutoState.getLabAutoPauseInfo(auto, { nowMs: Date.now(), catalogIds: require('./lab').labCatalogIds() })
+        : { paused: false, pausedUntilMs: null };
+    const labWork = labAutoConfigured && !labPause.paused;
     // 互动次数用完后仍要保留一个未来的唤醒时间（次日重置），否则当天再也不巡查。
-    const ownWork = ownOn && RANCH_OWN_ACTION_KEYS.some((key: string) => ![
-        'ranch_grass_buy', 'ranch_activate_shed', ...RANCH_MARKET_ALL_KEYS,
-    ].includes(key) && auto[key]);
+    const ownWork = ownOn && (RANCH_OWN_ACTION_KEYS.some((key: string) => ![
+        'ranch_grass_buy', 'ranch_activate_shed', 'ranch_lab_auto', ...RANCH_MARKET_ALL_KEYS,
+    ].includes(key) && auto[key]) || labWork);
     const work = friendWork || ownWork;
     // 图鉴待补领与一级棚待激活都是「有事要办」的信号，不能因为其余开关都关着就判定无事可做。
     const routineDue = work || ownOn && auto.ranch_activate_shed && shedCheckPending
@@ -226,10 +232,14 @@ function getRoutineState(): any {
     const discountMarketDue = isRanchMarketEnabled(auto) && auto[RANCH_MARKET_DISCOUNT_PINECONE_KEY] === true
         && Date.now() - marketDiscountCheckedAt >= Math.max(1, Number(auto.ranch_check_minutes) || 5) * 60_000;
     const pending = routineDue || isRanchMarketEnabled(auto) && (marketCheckPending || discountMarketDue);
+    // 培育次数/目标暂停后仍给调度器一个未来的唤醒点（目标已完成/休眠时为 Infinity），
+    // 暂停期间不算自家牧场待办；只有其它牧场任务开启时才进入牧场。
+    const labWakeAt = labPause.paused && labPause.pausedUntilMs ? Number(labPause.pausedUntilMs) : Infinity;
     return {
         doneToday: !pending,
         nextCheckAt: pending ? nextCheckAt : Math.min(strokeReset || Infinity, mosquitoReset || Infinity, rewardOn && auto.ranch_illustrated ? nextBookCheckAt : Infinity,
-            isRanchMarketEnabled(auto) && auto[RANCH_MARKET_DISCOUNT_PINECONE_KEY] === true ? marketDiscountCheckedAt + Math.max(1, Number(auto.ranch_check_minutes) || 5) * 60_000 : Infinity),
+            isRanchMarketEnabled(auto) && auto[RANCH_MARKET_DISCOUNT_PINECONE_KEY] === true ? marketDiscountCheckedAt + Math.max(1, Number(auto.ranch_check_minutes) || 5) * 60_000 : Infinity,
+            labWakeAt),
     };
 }
 
@@ -509,19 +519,86 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
 
             await phase('lab', async () => {
                 if (!enabled('ranch_lab_auto')) return;
+                let autoNow: any = getAutomation();
                 const lab = require('./lab');
-                const info = await lab.getLabInfo(raw);
-                if (!info.active || info.remaining <= 0) return;
-                const plan = lab.buildLabAutoPlan(info.animals);
-                const used = Number(info.freeUsed || 0) + Number(info.paidUsed || 0);
-                const total = Number(info.freeTotal || 0) + Number(info.paidTotal || 0);
-                for (let index = used; index < plan.length && index < total; index++) {
-                    const target = plan[index];
-                    if (!target) break;
+                const catalogIds = lab.labCatalogIds();
+                const pauseNow = labAutoState.getLabAutoPauseInfo(autoNow, { nowMs: Date.now(), catalogIds });
+                if (pauseNow.paused) return;
+                const remainingUsable = (info: any, settings: any) => settings.ranch_lab_allow_coupon === true
+                    ? Number(info.remaining || 0)
+                    : Number(info.freeRemaining || 0);
+                const pauseLab = (status: 'exhausted' | 'goal_complete', resetTimeMs = 0) => {
+                    const state = labAutoState.buildLabPauseState({
+                        auto: getAutomation(),
+                        catalogIds,
+                        status,
+                        nowMs: Date.now(),
+                        serverNowMs: getServerTimeSec() * 1000,
+                        resetTimeMs,
+                    });
+                    labAutoState.writeLabAutoState(state);
+                    return state;
+                };
+                const logGoalComplete = () => log('牧场',
+                    '自动培育目标已完成，进入「目标已完成/休眠」：不再查询闪耀图鉴与培育所；切换方案/目标、提高目标或配置新增动物后会立即重新评估', {
+                        module: 'ranch', event: 'ranch_lab_goal_complete', result: 'skipped', status: 'goal_complete',
+                    });
+                const pauseForQuota = (info: any, settings: any) => {
+                    const state = pauseLab('exhausted', info.resetTimeMs);
+                    const reason = settings.ranch_lab_allow_coupon === true ? '本周全部培育次数已用完' : '只使用松果培育，松果培育次数已用完';
+                    log('牧场', `自动培育已暂停查询：${reason}；下次检查 ${formatSystemDateTime24(Number(state.pausedUntilMs))}（含每账号随机延迟）`, {
+                        module: 'ranch', event: 'ranch_lab_paused', result: 'skipped', reason,
+                        pausedUntilMs: state.pausedUntilMs, resetAtMs: state.resetAtMs, jitterMs: state.jitterMs,
+                    });
+                };
+                let book: any = null;
+                if (autoNow.ranch_lab_plan === 'illustrated') {
+                    book = await require('./book').getShinyBook();
+                    if (lab.isLabBookTargetComplete(autoNow, book, catalogIds)) {
+                        pauseLab('goal_complete');
+                        logGoalComplete();
+                        return;
+                    }
+                }
+                let info = await lab.getLabInfo(raw);
+                if (!info.active) return;
+                autoNow = getAutomation();
+                if (remainingUsable(info, autoNow) <= 0) {
+                    pauseForQuota(info, autoNow);
+                    return;
+                }
+                while (true) {
                     checkpoint();
+                    autoNow = getAutomation();
+                    if (autoNow.ranch_lab_plan === 'illustrated') {
+                        if (!book) book = await require('./book').getShinyBook();
+                        if (lab.isLabBookTargetComplete(autoNow, book, catalogIds)) {
+                            pauseLab('goal_complete');
+                            logGoalComplete();
+                            return;
+                        }
+                    }
+                    if (remainingUsable(info, autoNow) <= 0) {
+                        pauseForQuota(info, autoNow);
+                        return;
+                    }
+                    const choice = lab.selectLabAutoAnimal(autoNow, info.animals, book);
+                    if (!choice.target) {
+                        log('牧场', `自动培育暂无可执行目标：${choice.reason || '未知原因'}`, {
+                            module: 'ranch', event: 'ranch_lab_skipped', result: 'skipped', reason: choice.reason || '',
+                        });
+                        return;
+                    }
+                    const target = choice.target;
+                    const used = Number(info.freeUsed || 0) + Number(info.paidUsed || 0);
                     const progressed = await act('ranch_lab_auto', 'research', { animalId: target.id }, undefined,
-                        `lab:${info.resetTimeMs}:${index}`, Number(target.shineItemId));
-                    if (!progressed) break;
+                        `lab:${info.resetTimeMs || 0}:${used}`, Number(target.shineItemId));
+                    if (!progressed) return;
+                    // 培育成功后重新读取培育所：使用服务端已用次数和重置时间决定下一次目标或暂停。
+                    info = await lab.getLabInfo(raw);
+                    autoNow = getAutomation();
+                    if (!info.active) return;
+                    if (autoNow.ranch_lab_plan === 'illustrated') book = null;
                 }
             });
 

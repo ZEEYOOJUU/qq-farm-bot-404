@@ -16,6 +16,20 @@ export type RanchStrategy = typeof RANCH_STRATEGIES[number];
 export const RANCH_FALLBACK_STRATEGIES = ['level', 'preferred'] as const;
 export type RanchFallbackStrategy = typeof RANCH_FALLBACK_STRATEGIES[number];
 
+/** 动物培育所自动化方案。 */
+export const RANCH_LAB_PLANS = ['illustrated', 'fixed', 'profit'] as const;
+export type RanchLabPlan = typeof RANCH_LAB_PLANS[number];
+/** 方案 1「补图鉴」的完成目标。 */
+export const RANCH_LAB_BOOK_TARGETS = ['simple', 'advanced', 'perfect'] as const;
+export type RanchLabBookTarget = typeof RANCH_LAB_BOOK_TARGETS[number];
+/** 方案 1 的培育范围：全部动物每次重新评估 / 只培育指定动物。 */
+export const RANCH_LAB_BOOK_SCOPES = ['all', 'single'] as const;
+export type RanchLabBookScope = typeof RANCH_LAB_BOOK_SCOPES[number];
+/** 完美图鉴要求每只动物五色 score 都达到该满分值。 */
+export const RANCH_LAB_PERFECT_SCORE = 10000;
+/** 高级图鉴要求每只动物五色 tier 都达到极曜（tier=5）。 */
+export const RANCH_LAB_MAX_TIER = 5;
+
 /**
  * 默认只开「不改账号状态」的领取类动作（任务/分享/每日福利）；
  * 自动购买、出售、好友互动等会真实改动账号或好友状态的动作一律默认关闭。
@@ -58,6 +72,13 @@ export const RANCH_AUTOMATION_DEFAULTS = {
     ranch_clean: false,
     // 培育会消耗松果/点券，自动放置会调整闪耀动物装扮位，均改动账号状态，保守默认关闭。
     ranch_lab_auto: false,
+    // 默认只用松果培育次数；打开后松果次数耗尽才使用点券培育次数。
+    ranch_lab_allow_coupon: false,
+    ranch_lab_plan: 'illustrated' as RanchLabPlan,
+    ranch_lab_book_target: 'simple' as RanchLabBookTarget,
+    ranch_lab_book_scope: 'all' as RanchLabBookScope,
+    // 方案 2 固定培育 / 方案 1 单独指定共用；0 表示尚未选择。
+    ranch_lab_animal: 0,
     ranch_decor_place: false,
     // 领取闪耀动物掉落礼包只收下已掉落的奖励，默认开启。
     ranch_decor_gift: true,
@@ -93,7 +114,9 @@ export const RANCH_AUTOMATION_DEFAULTS = {
 
 export type RanchAutomationConfig = typeof RANCH_AUTOMATION_DEFAULTS;
 export const RANCH_SWITCH_KEYS = Object.keys(RANCH_AUTOMATION_DEFAULTS).filter(key => typeof RANCH_AUTOMATION_DEFAULTS[key as keyof RanchAutomationConfig] === 'boolean');
-export const RANCH_ANIMAL_OPTIONS = [...animalMap.values()].filter(animal => animal.enable_flag).map(animal => ({ value: animal.id, label: animal.name, kind: animal.husbandry_type }));
+export const RANCH_ANIMAL_OPTIONS = [...animalMap.values()].filter(animal => animal.enable_flag).map(animal => ({ value: animal.id, label: animal.name, kind: animal.husbandry_type, shine: Number(animal.shine_item_id) > 0 }));
+/** 动物培育所只能培育静态配置中带 shine_item_id 的四种动物。 */
+export const RANCH_LAB_ANIMAL_OPTIONS = RANCH_ANIMAL_OPTIONS.filter(animal => animal.shine).map(animal => ({ value: animal.value, label: animal.label }));
 
 /** 受「自家牧场」总开关门控的动作。 */
 export const RANCH_OWN_ACTION_KEYS = [
@@ -188,6 +211,25 @@ export function normalizeRanchSetting(key: string, value: unknown): boolean | nu
     if (key === 'ranch_strategy') {
         if (!RANCH_STRATEGIES.includes(String(value) as RanchStrategy)) throw Object.assign(new Error('请选择有效的养殖策略'), { code: 'INVALID_CONFIG' });
         return String(value) as RanchStrategy;
+    }
+    if (key === 'ranch_lab_plan') {
+        if (!RANCH_LAB_PLANS.includes(value as RanchLabPlan)) throw Object.assign(new Error('请选择有效的自动培育方案'), { code: 'INVALID_CONFIG' });
+        return value as RanchLabPlan;
+    }
+    if (key === 'ranch_lab_book_target') {
+        if (!RANCH_LAB_BOOK_TARGETS.includes(value as RanchLabBookTarget)) throw Object.assign(new Error('请选择有效的图鉴培育目标'), { code: 'INVALID_CONFIG' });
+        return value as RanchLabBookTarget;
+    }
+    if (key === 'ranch_lab_book_scope') {
+        if (!RANCH_LAB_BOOK_SCOPES.includes(value as RanchLabBookScope)) throw Object.assign(new Error('请选择有效的图鉴培育范围'), { code: 'INVALID_CONFIG' });
+        return value as RanchLabBookScope;
+    }
+    if (key === 'ranch_lab_animal') {
+        const id = Number(value);
+        if (!Number.isInteger(id) || (id !== 0 && !RANCH_LAB_ANIMAL_OPTIONS.some(animal => animal.value === id))) {
+            throw Object.assign(new Error('请选择可培育的闪耀动物'), { code: 'INVALID_CONFIG' });
+        }
+        return id;
     }
     if (key === 'ranch_bag_fallback' || key === 'ranch_giant_book_fallback') {
         if (!RANCH_FALLBACK_STRATEGIES.includes(String(value) as RanchFallbackStrategy)) throw Object.assign(new Error('请选择有效的养殖策略'), { code: 'INVALID_CONFIG' });

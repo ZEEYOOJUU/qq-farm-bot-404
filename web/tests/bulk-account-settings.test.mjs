@@ -68,6 +68,12 @@ test('批量保存限定种植收获、土地施肥、偷菜和牧场，保留�
       ranch_harvest: true,
       ranch_strategy: 'giant_book',
       ranch_giant_book_fallback: 'preferred',
+      ranch_lab_auto: true,
+      ranch_lab_allow_coupon: true,
+      ranch_lab_plan: 'illustrated',
+      ranch_lab_book_target: 'perfect',
+      ranch_lab_book_scope: 'single',
+      ranch_lab_animal: 60004,
     },
   }
   const api = createMockApi(initial)
@@ -87,6 +93,12 @@ test('批量保存限定种植收获、土地施肥、偷菜和牧场，保留�
     ranch_harvest: true,
     ranch_strategy: 'giant_book',
     ranch_giant_book_fallback: 'preferred',
+    ranch_lab_auto: true,
+    ranch_lab_allow_coupon: true,
+    ranch_lab_plan: 'illustrated',
+    ranch_lab_book_target: 'perfect',
+    ranch_lab_book_scope: 'single',
+    ranch_lab_animal: 60004,
   })
   assert.equal(api.calls.filter(call => call.method === 'GET').length, 2)
 })

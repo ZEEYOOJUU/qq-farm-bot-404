@@ -115,6 +115,16 @@ export interface AutomationConfig {
   ranch_illustrated?: boolean
   // 培育所自动培育、闪耀动物自动放置与自动领取掉落礼包。
   ranch_lab_auto?: boolean
+  /** 是否允许在松果培育次数耗尽后使用点券培育次数。 */
+  ranch_lab_allow_coupon?: boolean
+  /** 自动培育方案：illustrated 补图鉴 / fixed 固定动物 / profit 按收益自动选择。 */
+  ranch_lab_plan?: 'illustrated' | 'fixed' | 'profit'
+  /** 方案 1 的图鉴目标：simple / advanced / perfect。 */
+  ranch_lab_book_target?: 'simple' | 'advanced' | 'perfect'
+  /** 方案 1 的范围：all 全部轮询 / single 单独指定。 */
+  ranch_lab_book_scope?: 'all' | 'single'
+  /** 方案 2 固定培育 / 方案 1 单独指定共用的动物 ID，0 表示未选择。 */
+  ranch_lab_animal?: number
   ranch_decor_place?: boolean
   ranch_decor_gift?: boolean
   ranch_open_shiny_gift?: boolean

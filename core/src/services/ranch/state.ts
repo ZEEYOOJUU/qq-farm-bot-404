@@ -373,7 +373,14 @@ async function getState(view = 'animals', shopId?: number, hostGid?: string): Pr
             state.dailyBenefit = await require('./daily-benefit').read();
         }
         if (view === 'illustrated') state.book = await require('./book').getBook();
-        if (view === 'lab') state.lab = await require('./lab').getLabInfo(raw);
+        if (view === 'lab') {
+            const lab = require('./lab');
+            state.lab = await lab.getLabInfo(raw);
+            const { getAutomation } = require('../../models/store');
+            state.lab.auto = require('./lab-auto-state').describeLabAutoState(getAutomation(), {
+                nowMs: Date.now(), catalogIds: lab.labCatalogIds(),
+            });
+        }
         if (view === 'decor') state.decor = await require('./decor').getRanchDecorPanel(raw);
         if (view === 'activities') {
             state.dailyShare = require('./daily-share').getState();

@@ -380,6 +380,7 @@ pnpm -C core exec tsx ../tools/audit-capture-compatibility.js <capture-dir>
 - [系统配置客户端版本显示不一致与默认版本升级修复](docs/system-config-client-version-fix.md)
 - [货币流水请求级显式归因与活动文案修复](docs/currency-ledger-attribution-fix.md)
 - [土地详情列表模式与单次收获预测](docs/farm-land-table-view.md)
+- [自动培育闪耀幼崽：方案、点券开关与休眠调度](docs/ranch-lab-auto-plan.md)
 - [配置存储、迁移与缓存](docs/config-storage.md)
 - [好友牧场总开关持久化修复](docs/ranch-friend-master-persist-fix.md)
 - [2026-10-22 游戏版本与资源对齐](docs/game-update-20261022.md)

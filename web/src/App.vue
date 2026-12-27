@@ -1,13 +1,9 @@
 <script setup lang="ts">
-import type { ThemeKey } from '@/styles/theme-presets'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView } from 'vue-router'
 import ToastContainer from '@/components/ToastContainer.vue'
-import { useAppStore } from '@/stores/app'
-import { isThemeKey } from '@/styles/theme-presets'
 import { watchViewport } from '@/utils/visual-viewport'
 
-const appStore = useAppStore()
 const rootEl = ref<HTMLElement | null>(null)
 let stopViewportWatch: (() => void) | null = null
 
@@ -36,13 +32,7 @@ function syncVisualViewport() {
   el.style.top = `${vv.offsetTop}px`
 }
 
-// 立即应用保存的主题（在组件挂载前）
-const savedTheme = localStorage.getItem('ui_theme')
-if (isThemeKey(savedTheme))
-  appStore.applyTheme(savedTheme as ThemeKey)
-
 onMounted(() => {
-  appStore.fetchTheme()
   stopViewportWatch = watchViewport(syncVisualViewport)
   syncVisualViewport()
 })
@@ -53,7 +43,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootEl" class="app-root overflow-hidden ui-fg-1">
+  <div ref="rootEl" class="app-root ui-fg-1 overflow-hidden">
     <RouterView />
     <ToastContainer />
   </div>

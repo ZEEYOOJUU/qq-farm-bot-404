@@ -10,13 +10,13 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
-import { CHARITY_FLOWER_ACTIVITY_WINDOW, CHUANSHU_ACTIVITY_WINDOW, isWithinActivityWindowMs, MILK_TEA_ACTIVITY_WINDOW, MILK_TEA_BUSINESS_WINDOW, PET_DIARY_ACTIVITY_WINDOW, QINGMEI_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW } from '@/constants/activity-windows'
+import { CHARITY_FLOWER_ACTIVITY_WINDOW, CHUANSHU_ACTIVITY_WINDOW, isWithinActivityWindowMs, MILK_TEA_ACTIVITY_WINDOW, MILK_TEA_BUSINESS_WINDOW, PET_DIARY_ACTIVITY_WINDOW, QINGMEI_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, RST_BATTLE_PASS_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW } from '@/constants/activity-windows'
 import { useRanchStore } from '@/stores/ranch'
 import { useFriendStore } from '@/stores/friend'
 import { mysteryShopSelectionSummary } from '@/utils/mystery-shop'
 import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_LAB_BOOK_SCOPE_OPTIONS, RANCH_LAB_BOOK_TARGET_OPTIONS, RANCH_LAB_PLAN_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
 
-type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'rare_shop' | 'activity' | 'ranch'
+type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'rare_shop' | 'activity' | 'ranch' | 'restaurant'
 
 const props = defineProps<{
   currentAccountName: string | null
@@ -70,6 +70,7 @@ const showWishSignActivity = computed(() => isWithinActivityWindowMs(WISH_SIGN_A
 const showShareRewardActivity = computed(() => isWithinActivityWindowMs(SHARE_REWARD_ACTIVITY_WINDOW, nowMs.value))
 const showChuanshuActivity = computed(() => isWithinActivityWindowMs(CHUANSHU_ACTIVITY_WINDOW, nowMs.value))
 const showQingMeiActivity = computed(() => isWithinActivityWindowMs(QINGMEI_ACTIVITY_WINDOW, nowMs.value))
+const showRstBattlePassActivity = computed(() => isWithinActivityWindowMs(RST_BATTLE_PASS_ACTIVITY_WINDOW, nowMs.value))
 
 const ranchStore = useRanchStore()
 const ranchKeys = RANCH_AUTOMATION_SWITCHES.map(item => item.key)
@@ -136,6 +137,7 @@ const moduleInfo: Record<ModuleKey, { title: string, description: string, icon: 
   rare_shop: { title: '稀有商店', description: '自动购买稀有种子并看广告换架', icon: 'i-carbon-flash', image: '', tone: 'amber' },
   activity: { title: '日常与活动', description: '日常任务、活动奖励和活动道具', icon: 'i-carbon-events', image: '/game-config/module_icons/activity-task.png', tone: 'violet' },
   ranch: { title: '牧场', description: '栏舍养殖、牧草罐头、好友牧场与每日奖励', icon: 'i-carbon-wheat', image: '/game-config/module_icons/ranch.png', tone: 'lime' },
+  restaurant: { title: '餐厅', description: '接单补货、任务领奖与消耗资源动作（长期玩法）', icon: 'i-carbon-restaurant', image: '', tone: 'amber' },
 }
 
 const activeInfo = computed(() => activeModule.value ? moduleInfo[activeModule.value] : null)
@@ -152,6 +154,7 @@ const activityKeys = computed(() => [
     ? ['travel_auto_enabled', 'travel_auto_claim_letter', 'travel_auto_claim_settle', 'travel_auto_claim_pass', 'travel_auto_claim_initial', 'travel_auto_claim_card', 'travel_auto_claim_book_progress', 'travel_auto_activate_collection', 'travel_auto_claim_collection_score', 'travel_auto_invite', 'travel_auto_accept_invite', 'travel_auto_buy_food', 'travel_auto_guard_swap']
     : []),
   ...(showQingMeiActivity.value ? ['qingmei_auto_claim_seed', 'qingmei_auto_brew_sell', 'qingmei_auto_buy_coupon', 'qingmei_auto_buy_diamond'] : []),
+  ...(showRstBattlePassActivity.value ? ['restaurant_pass_auto_claim'] : []),
   ...(showMilkTeaActivity.value ? ['mall_coupon_gift_buy', 'milk_tea_cashier', 'milk_tea_wages', 'milk_tea_share_daily', 'milk_tea_share_rewards', 'milk_tea_fund_rewards'] : []),
   ...(showMilkTeaBusiness.value ? ['milk_tea_upgrade', 'milk_tea_craft', 'milk_tea_boost', 'milk_tea_hire', 'milk_tea_seed_buy'] : []),
   ...(showRainPoemActivity.value
@@ -250,6 +253,17 @@ function summaryTags(key: ModuleKey) {
       automation.value.automation.rare_shop_auto_refresh === true && automation.value.automation.rare_shop_purchase_notify === true && '消息推送',
     ].filter(Boolean)
   }
+  if (key === 'restaurant') {
+    const auto = automation.value.automation
+    if (auto.restaurant_auto_enabled !== true)
+      return ['自动任务关闭']
+    return [
+      auto.restaurant_auto_process_orders ? '处理订单' : '不处理订单',
+      auto.restaurant_auto_claim_tasks ? '领任务奖励' : '不领任务',
+      auto.restaurant_auto_allow_consume === true ? '允许消耗资源' : '不消耗资源',
+      auto.restaurant_auto_hire_friend === true && auto.restaurant_auto_allow_consume === true ? '自动雇佣好友' : '',
+    ].filter(Boolean)
+  }
   if (key === 'ranch') {
     const paused = automation.value.automation.ranch_enabled !== true
     return [
@@ -266,6 +280,7 @@ function summaryTags(key: ModuleKey) {
     automation.value.automation.star_solar_claim && '节令小札',
     showChuanshuActivity.value && automation.value.automation.travel_auto_enabled && '川蜀纪行·宠物旅行',
     showQingMeiActivity.value && (automation.value.automation.qingmei_auto_claim_seed || automation.value.automation.qingmei_auto_brew_sell || automation.value.automation.qingmei_auto_buy_coupon || automation.value.automation.qingmei_auto_buy_diamond) && '琼酿换万金',
+    showRstBattlePassActivity.value && automation.value.automation.restaurant_pass_auto_claim === true && '爆单计划',
     SHOW_STAR_ACTIVITY && starFestivalEnabled.value && '心许千灯星垂野',
     SHOW_QIXI_ACTIVITY && qixiActivityEnabled.value && '鹊桥寄情',
     showRainPoemActivity.value && rainPoemActivityEnabled.value && '雨落成诗',
@@ -293,6 +308,8 @@ function moduleEnabled(key: ModuleKey) {
     return automation.value.automation.rare_shop_auto_refresh === true
   if (key === 'ranch')
     return automation.value.automation.ranch_enabled === true
+  if (key === 'restaurant')
+    return automation.value.automation.restaurant_auto_enabled === true
   return activityEnabledCount.value > 0 || automation.value.automation.pet_auto_feed || automation.value.automation.task
 }
 
@@ -320,6 +337,9 @@ function setModuleEnabled(key: ModuleKey, enabled: boolean) {
   else if (key === 'ranch') {
     // 牧场总开关只负责暂停/恢复：不修改任何分组或子项开关，关闭后配置原样保留。
     automation.value.automation.ranch_enabled = enabled
+  }
+  else if (key === 'restaurant') {
+    automation.value.automation.restaurant_auto_enabled = enabled
   }
   else {
     automation.value.automation.task = enabled
@@ -1202,6 +1222,38 @@ watch(() => props.currentAccountId, loadQixiFriends)
               </section>
             </div>
 
+            <div v-else-if="activeModule === 'restaurant'" class="space-y-4">
+              <section class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">
+                <div>
+                  <h3 class="text-sm font-medium">
+                    餐厅自动化（长期玩法）
+                  </h3>
+                  <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    总开关默认关闭；开启后只执行已打开的自动动作。涉及消耗资源的动作还需打开下方「允许消耗资源」，默认全部关闭。
+                  </div>
+                </div>
+                <BaseSwitch v-model="automation.automation.restaurant_auto_enabled" label="开启餐厅自动化" />
+                <div v-if="automation.automation.restaurant_auto_enabled" class="grid gap-3 sm:grid-cols-2">
+                  <BaseSwitch v-model="automation.automation.restaurant_auto_process_orders" label="自动处理订单（结算已就绪订单 / 接单）" />
+                  <BaseSwitch v-model="automation.automation.restaurant_auto_claim_tasks" label="自动领取餐厅任务奖励" />
+                </div>
+                <div v-if="automation.automation.restaurant_auto_enabled" class="border border-amber-200 rounded-lg bg-amber-50/70 p-3 space-y-3 dark:border-amber-900/40 dark:bg-amber-950/20">
+                  <BaseSwitch v-model="automation.automation.restaurant_auto_allow_consume" label="允许消耗资源（总控）" />
+                  <p class="text-xs text-amber-700 leading-5 dark:text-amber-300">
+                    关闭时不会执行任何消耗资源的餐厅动作；打开后才按以下细分开关执行，默认全部关闭。钻石相关购买永不自动执行。
+                  </p>
+                  <div v-if="automation.automation.restaurant_auto_allow_consume" class="grid gap-3 sm:grid-cols-2">
+                    <BaseSwitch v-model="automation.automation.restaurant_auto_restock" label="自动补货（消耗美食金币 1034）" />
+                    <BaseSwitch v-model="automation.automation.restaurant_auto_research_speedup" label="自动使用时钟加速研发（消耗时钟 1035）" />
+                    <BaseSwitch v-model="automation.automation.restaurant_auto_clean_social" label="自动清理垃圾与社交物品" />
+                    <BaseSwitch v-model="automation.automation.restaurant_auto_hire_friend" label="自动雇佣好友（人才市场好友，24 小时档）" />
+                  </div>
+                </div>
+                <p v-if="automation.automation.restaurant_auto_enabled" class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  自动订单只结算已到期的 open_orders，并为空闲桌椅补发接单请求；餐厅任务读取 global_scene_id=3。每 10 分钟一轮，异常只记日志不重试。
+                </p>
+              </section>
+            </div>
             <div v-else class="space-y-4">
               <section class="border border-gray-100 rounded-lg bg-gray-50/70 p-4 space-y-3 dark:border-gray-700 dark:bg-gray-900/25">
                 <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
@@ -1267,6 +1319,18 @@ watch(() => props.currentAccountId, loadQixiFriends)
                 <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
                   特惠商城活动礼包：点券礼包每份 60 点券（每日限购 1 次）、钻石礼包每份 60 钻石（永久限购 6 次），每份含黑布林种子 ×12。两项都会消耗付费货币，默认关闭；只购买实时目录显示可购且限购未满的礼包，价格、余额与限购以后端实时校验为准，失败当天不再重试，活动结束后自动关闭。
                 </p>
+              </section>
+
+              <section v-if="showRstBattlePassActivity" class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">
+                <div>
+                  <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
+                    爆单计划 · 餐厅成长基金
+                  </div>
+                  <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    只自动领取可领档位奖励（已购买进阶档会一并领取）；进阶档购买、买等级、礼券赠送仅活动页手工操作。仅在活动有效期内显示，活动结束后自动关闭。
+                  </div>
+                </div>
+                <BaseSwitch v-model="automation.automation.restaurant_pass_auto_claim" label="自动领取爆单计划奖励" />
               </section>
 
               <section v-if="showChuanshuActivity" class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">

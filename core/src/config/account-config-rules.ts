@@ -3,6 +3,7 @@ const { parseHourOfDay } = require('../utils/hour-of-day');
 const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation, migrateRanchMasterAutomation } = require('./ranch-automation');
 const { normalizeTravelSwitches } = require('./travel-activity-window');
 const { normalizeQingMeiSwitches } = require('./qingmei-activity-window');
+const { normalizeRstBattlePassSwitches } = require('./rst-battle-pass-window');
 const {
     MYSTERY_SHOP_BUY_TYPES,
     MYSTERY_SHOP_SEED_TIERS,
@@ -113,6 +114,18 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         pet_auto_feed: true,
         pet_auto_feed_target_days: 3,
         pet_auto_feed_use_coupon: false,
+        // 餐厅长期玩法：所有自动化开关默认保守关闭（含不消耗资源动作），需用户显式开启；
+        // 所有消耗资源的动作还要求 restaurant_auto_allow_consume 打开，默认全部关闭。
+        restaurant_auto_enabled: false,
+        restaurant_auto_process_orders: false,
+        restaurant_auto_claim_tasks: false,
+        restaurant_auto_allow_consume: false,
+        restaurant_auto_restock: false,
+        restaurant_auto_research_speedup: false,
+        restaurant_auto_clean_social: false,
+        restaurant_auto_hire_friend: false,
+        // 爆单计划限时活动：只自动领取可领档位奖励（已购进阶档一并领取），到期自动关闭。
+        restaurant_pass_auto_claim: false,
         /** 琼酿换万金：每日自动领取黑布林种子 */
         qingmei_auto_claim_seed: true,
         /** 琼酿换万金：自动酿造并分享出售 */
@@ -383,6 +396,7 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
     // 限时活动结束后把历史开关一并归一化为关闭，配置保存时写回，定时任务也不会再被拉起。
     normalizeTravelSwitches(automation as Record<string, any>);
     normalizeQingMeiSwitches(automation as Record<string, any>);
+    normalizeRstBattlePassSwitches(automation as Record<string, any>);
 
     const rawBlacklist: number[] = Array.isArray(base.friendBlacklist) ? base.friendBlacklist : [];
     const rawRanchFriendBlacklist: number[] = Array.isArray(base.ranchFriendBlacklist) ? base.ranchFriendBlacklist : [];

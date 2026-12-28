@@ -72,10 +72,14 @@ function findSettingsFile(root) {
 }
 
 function remoteBundleNames(settings) {
+  // 1.19.0.2 起 mcboot/rstboot 是本地分包，config 在包内而非 CDN；projectBundles 包含它们，
+  // 但 CDN 上没有 remote/<bundle>/config.*.json，必须排除，否则 inspect:cdn --source 直接 404。
+  const localSubpackages = new Set((settings?.assets?.subpackages || []).map(String));
   return [...new Set([
     ...(settings?.assets?.remoteBundles || []),
     ...(settings?.assets?.projectBundles || []),
   ])].filter(bundle => !['resources', 'internal', 'main'].includes(bundle)
+    && !localSubpackages.has(bundle)
     && settings?.assets?.bundleVers?.[bundle]);
 }
 

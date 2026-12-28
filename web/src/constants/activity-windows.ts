@@ -53,3 +53,7 @@ export const CHUANSHU_ACTIVITY_WINDOW = { startMs: 1796954400000, endMs: 1799510
 
 // 琼酿换万金（活动组 2026121700）：2026-12-18 14:00 ~ 2026-12-25 24:00（UTC+8）。
 export const QINGMEI_ACTIVITY_WINDOW = { startMs: 1797573600000, endMs: 1798214399000, updatedMs: 1797573600000 }
+
+// 爆单计划（活动组 2026123000 / 2026123001，餐厅成长基金）：服务端时间 2026-12-28 00:00 ~ 2027-01-10 23:59:59（UTC+8）。
+// 同步点：core/src/config/rst-battle-pass-window.ts 有同一份字面量，改这里必须同时改那里。
+export const RST_BATTLE_PASS_ACTIVITY_WINDOW = { startMs: 1798387200000, endMs: 1799596799000, updatedMs: 1798387200000 }

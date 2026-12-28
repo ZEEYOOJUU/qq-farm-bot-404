@@ -130,12 +130,12 @@ test('parallel QQ and WeChat workers select their own protocol, App ID and WASM'
     assert.equal(result[1].host.appId, 'wx5306c5978fdb76e4');
     assert.equal(result[1].host.deviceText, undefined);
     assert.equal(result[1].host.userDataPath, undefined);
-    // 2026-12-28 QQ/微信 TSDK 分别更新到 v3.9.0.1798376485 / v3.9.0.1798375661。
+    // 2026-12-28 晚 QQ/微信 TSDK 分别更新到 v3.9.0.1798442470 / v3.9.0.1798441594。
     assert.notEqual(result[0].build.file, result[1].build.file);
-    assert.equal(result[0].build.version, 'v3.9.0.1798376485');
-    assert.equal(result[1].build.version, 'v3.9.0.1798375661');
-    assert.equal(result[0].build.sha256, '354e69c49b7cfba706229a0adfd8aca46c235120d537913980670931c25d43d6');
-    assert.equal(result[1].build.sha256, 'ab251328dbf0e232e14bff51a40e8d8b6471ecb86974142de5977018ee9365fa');
+    assert.equal(result[0].build.version, 'v3.9.0.1798442470');
+    assert.equal(result[1].build.version, 'v3.9.0.1798441594');
+    assert.equal(result[0].build.sha256, 'e3011e6143258d27102e75bde2fcd0d3a8dea5c0d44140c4dd29af22c30de799');
+    assert.equal(result[1].build.sha256, 'c2f1813b511f16b77adb8b467361ed390be3d8c26facc0777ae24c671bdefdd3');
 });
 
 test('previous built-in default version migrates even when it was saved later than the new evidence time', () => {

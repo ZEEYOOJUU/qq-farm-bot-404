@@ -4,6 +4,39 @@
 
 这里记录 QQ Farm Bot 已完成的重要功能和改进。最新记录在最前面。
 
+## 2026-12-28 · 吸收上游餐厅实现优点：按视图加载、并发保护与场景恢复提示
+
+- 餐厅读取接口支持 `view` 分片（`recipes/warehouse/work/decor/orders/study/tasks`），仓库视图只拉基础数据与 `GetBagTab/GetBag`，菜谱视图只拉菜谱/学艺/学徒；默认 `all` 保持兼容，路由/data-provider/worker-api 透传，接口超时预算提升至 45s。
+- 餐厅页按当前页签请求对应视图并合并缓存，新增 `loadSeq` / `accountEpoch` 防止切页与切换账号时旧响应或旧操作结果回写；切页立即刷新当前视图。
+- `withRestaurantScene` 恢复场景失败时返回 `sceneRestored=false` 与 `refreshRequired=true`，前端明确提示刷新核对；`GetRestaurant` 返回餐厅不存在时兜底为空快照展示创建入口。
+- 人才市场候选人卡片补充擅长岗位与所属店铺；吸收 5 张上游官方 UI 素材到 `web/public/restaurant/ui/` 并纳入来源与 sha256 清单校验。
+- 明确不采用上游错误/裁剪的协议与实现（`RestockDishRequest.all` 布尔、缺 `Buff.start_time`、缺食材与物品图标、忽略虚拟物品、试菜可直研、好友不可雇、未验证的商城/拜访/开业协议等）；新增 `restaurant-view.test.js` 与前端契约测试。
+
+## 2026-12-28 · 餐厅仓库道具、试菜研发流程与 NPC 雇佣补齐
+
+- 仓库改为官方餐厅道具背包：`GetBag/GetBagTab(global_scene_id=3)`（新增 `itempb` 协议消息）、格子上限/已用、餐厅道具网格、详情与 `UseRestaurantItem`（ItemService.Use）；家具/皮肤库存与商店移入装修面板。
+- 解密官方餐厅食材配置（78 种，XOR 密钥来自官方 `decryptBinData`），下载 77 个食材图标并补充提示费用；菜品研发弹窗支持选食材、自动 `TrialRecipe` 逐槽正确/错误提示、熟练度/时长/费用、「提示」`RevealRecipe` 与配方正确后 `ResearchRecipe`。
+- 新增 NPC 雇佣请求支持并验证：NPC `HireStaff` 使用 `{source:1,tier_id,job,cfg_id}`（抓包向量 `0a08080118032003300e`），好友使用 `{source:2,target_id:<gid>...}`；补充 `GetBag/GetBagTab` 与 NPC/好友雇佣编码测试。
+- 更新素材清单与测试（菜品 450 + 物品 249 + 食材 77），`restaurant-assets.test.js` 全量 sha256 校验。
+
+## 2026-12-28 · 餐厅仓库/菜谱/工作界面与自动雇佣好友
+
+- 补齐餐厅配置与素材：从官方 1.19.0.6 `rstRes/rstconfig` 提取 8 菜系、450 道主菜/配餐（名称、利润、经验、等级、研发费用）到 `RestaurantCatalog.json`，下载 450 张菜品图标与 238 张餐厅物品图标到 `web/public/restaurant/`，清单记录来源 URL 与 sha256。
+- 修复 `GetAllRecipeProgress` map 键乱码：归一化改用 `entry.dish_id`（或按小端解码 map 键），并补充槽位/订单/菜品名称与图标；新增 `GetBuildInventory` 仓库数据与 `GetStaffCandidates` 候选人数据读取。
+- 餐厅页按游戏四入口重排：主按钮「仓库 / 菜谱 / 工作 / 装修」，实现仓库、菜谱（主菜/配餐、菜系筛选、槽位、名称图标、利润/经验、补货/替换/研发/加速按钮）、工作（店铺员工/我的兼职/人才市场筛选搜索与雇佣）；装修先展示已保存布局并标注待补充；订单/学艺/任务保留为次级入口。
+- 设置新增 `restaurant_auto_hire_friend`（默认关闭，需同时开启允许消耗资源）：每轮最多自动雇佣 1 名待雇佣好友，优先补未满岗位，固定 24 小时档；同步补默认值、设置卡片与测试。
+- 菜谱研发限制：只有当前主菜系且状态为可研发的菜品显示「研发」；其他菜系显示「非当前菜系」并禁用（服务端对非当前菜系返回 `1054204 菜品不支持研发`），配餐按餐厅等级解锁不参与研发。
+- 新增 `restaurant-assets.test.js`、`restaurant-ui-sections.test.mjs` 及服务归一化/买入候选测试。
+
+## 2026-12-28 · 1.19.0.6 双端对齐与餐厅场景检测修复
+
+- QQ 与微信客户端版本均升级为 `1.19.0.6_20261228`；微信 TSDK 为 `v3.9.0.1798441594`（161,085 bytes，SHA-256 `c2f1813b…`，版本化副本 `tsdk-v3.9.0.1798441594.wasm`），QQ 端随后补齐 1.19.0.6 包并更新为 `v3.9.0.1798442470`（161,086 bytes，SHA-256 `e3011e61…`，版本化副本 `tsdk-v3.9.0.1798442470.wasm`）；1.19.0.6 抓包 67 个非空请求在新 TSDK 下解密/往返全部通过。
+- 同步 1.19.0.6 唯一 proto 变化 `restaurantpb.Buff.start_time = 10`。配置表与其余协议核对无变化。
+- 修复餐厅页面误报「未检测到餐厅」：餐厅需要先 `PlayerSceneLogin(global_scene_id=3)`；补齐 `PlayerSceneLoginReply.restaurant_scene_ext_data = 12`，`network.loginGameScene` 支持场景 3，`restaurantpb.proto` 新增 `SceneExtData` 解析场景登录回包中的餐厅快照（与官方一致优先使用快照，缺失时才回退 `GetRestaurant`），餐厅读写/自动化/爆单计划统一经 `withRestaurantScene` 在互斥锁内切换场景 3 并在操作完成后恢复原场景。
+- 侧栏顶部一级入口调整为「农场 / 牧场 / 餐厅」并列，餐厅不再重复出现在「农事」分组中（路由仍保留给顶栏标题与直达访问）。
+- 修复餐厅页与爆单计划页前端接口漏掉 `/api` 前缀的问题：请求落到 SPA 回退的 `index.html` 导致页面误判为未创建餐厅；同时为两个页面的响应解包增加非对象回包报错保护，并补充接口路径契约测试。
+- 餐厅页面读取失败时隐藏建店表单并展示分项错误；新增 `restaurant-scene.test.js` 回归测试，更新 `restaurant-protocols.md` 与测试文档。
+
 ## 2026-12-28 · 客户端 1.19.0.2 与 QQ TSDK 对齐
 
 - 客户端版本从 `1.18.3.29_20261223` 升到 `1.19.0.2_20261228`，QQ 与微信同步。QQ 版本号取自官方小程序配置资源（`version: 1.19.0.2` / `proto: 20261228`）；微信运行缓存中的 `mainscene`、`extraRes`、`plant` 等 bundle 版本与 QQ 1.19.0.2 `settings` 一致。

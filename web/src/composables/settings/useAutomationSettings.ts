@@ -128,6 +128,15 @@ const defaultAutomation = {
   travel_auto_accept_invite: false,
   travel_auto_invite_uids: [] as string[],
   travel_auto_accept_uids: [] as string[],
+  restaurant_auto_enabled: false,
+  restaurant_auto_process_orders: false,
+  restaurant_auto_claim_tasks: false,
+  restaurant_auto_allow_consume: false,
+  restaurant_auto_restock: false,
+  restaurant_auto_research_speedup: false,
+  restaurant_auto_clean_social: false,
+  restaurant_auto_hire_friend: false,
+  restaurant_pass_auto_claim: false,
   ...RANCH_AUTOMATION_DEFAULTS,
 }
 

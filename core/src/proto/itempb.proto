@@ -14,6 +14,36 @@ message BagReply {
     corepb.ItemBag item_bag = 1;  // 与 game 一致，背包数据在 item_bag 里
 }
 
+// 1.19.0.x 客户端餐厅/场景仓库协议（全局场景背包，含格子上限与标签）
+message GetBagRequest {
+    int32 global_scene_id = 1;
+    int64 tab_id = 2;
+}
+
+message GetBagReply {
+    repeated corepb.Item physical_items = 1;
+    repeated corepb.Item virtual_items = 2;
+    int64 max_grid_num = 3;
+    int64 curr_grid_num = 4;
+    int32 global_scene_id = 5;
+}
+
+message GetBagTabRequest {
+    int32 global_scene_id = 1;
+}
+
+message BagTabInfo {
+    int64 tab_id = 1;
+    string tab_name = 2;
+    int64 item_count = 3;
+    bool has_red_dot = 4;
+}
+
+message GetBagTabReply {
+    repeated BagTabInfo tabs = 1;
+    int32 global_scene_id = 2;
+}
+
 // ============ 出售物品 ============
 
 message SellRequest {

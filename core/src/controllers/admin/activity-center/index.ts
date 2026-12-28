@@ -11,6 +11,7 @@ import { mountWeatherActivityRoutes } from './weather-routes';
 import { mountPetDiaryRoutes } from './pet-diary-routes';
 import { mountYishuHuanfuActivityRoutes } from './yishuhuanfu-routes';
 import { mountWinterWishActivityRoutes } from './winter-wish-routes';
+import { mountRstBattlePassRoutes } from './rst-battle-pass-routes';
 
 function mountActivityCenterRoutes(app: Application, ctx: AdminContext): void {
     const routes = createActivityRouteContext(app, ctx);
@@ -24,6 +25,7 @@ function mountActivityCenterRoutes(app: Application, ctx: AdminContext): void {
     mountTravelActivityRoutes(routes);
     mountYishuHuanfuActivityRoutes(routes);
     mountWinterWishActivityRoutes(routes);
+    mountRstBattlePassRoutes(routes);
 }
 
 module.exports = { mountActivityCenterRoutes };

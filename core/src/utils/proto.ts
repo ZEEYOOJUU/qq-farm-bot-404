@@ -67,6 +67,8 @@ async function loadProto(): Promise<void> {
         getResourcePath('proto', 'closefriendpb.proto'),
         getResourcePath('proto', 'iaapb.proto'),
         getResourcePath('proto', 'travelpb.proto'),
+        getResourcePath('proto', 'restaurantpb.proto'),
+        getResourcePath('proto', 'google/protobuf/empty.proto'),
     ], { keepCase: true });
 
     // 网关
@@ -133,6 +135,14 @@ async function loadProto(): Promise<void> {
         types[name] = root.lookupType(`gamepb.activitypb.${name}`);
     }
 
+    // 餐厅长期玩法（gamepb.restaurantpb，官方 1.19.0.2 生成代码静态恢复）
+    const restaurantNs: any = root.lookup('gamepb.restaurantpb');
+    for (const item of restaurantNs.nestedArray) {
+        if (item instanceof protobufModule.Type) {
+            types[`Restaurant${item.name}`] = item;
+        }
+    }
+    types.RstBattlePassOperateRequest = root.lookupType('gamepb.activitypb.RstBattlePassOperateRequest');
     types.MilkTeaOperateReply = root.lookupType('gamepb.activitypb.MilkTeaOperateReply');
     types.MilkTeaGetGroupReply = root.lookupType('gamepb.activitypb.MilkTeaGetGroupReply');
     types.MilkTeaOperateRequest = root.lookupType('gamepb.activitypb.MilkTeaOperateRequest');
@@ -198,6 +208,11 @@ async function loadProto(): Promise<void> {
     // 背包/仓库
     types.BagRequest = root.lookupType('gamepb.itempb.BagRequest');
     types.BagReply = root.lookupType('gamepb.itempb.BagReply');
+    types.GetBagRequest = root.lookupType('gamepb.itempb.GetBagRequest');
+    types.GetBagReply = root.lookupType('gamepb.itempb.GetBagReply');
+    types.GetBagTabRequest = root.lookupType('gamepb.itempb.GetBagTabRequest');
+    types.GetBagTabReply = root.lookupType('gamepb.itempb.GetBagTabReply');
+    types.BagTabInfo = root.lookupType('gamepb.itempb.BagTabInfo');
     types.SellRequest = root.lookupType('gamepb.itempb.SellRequest');
     types.SellReply = root.lookupType('gamepb.itempb.SellReply');
     types.UseRequest = root.lookupType('gamepb.itempb.UseRequest');

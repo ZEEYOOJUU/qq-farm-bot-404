@@ -39,17 +39,24 @@ test('场景切换在侧栏顶部，位于品牌之下、「概览」之上的�
   assert.equal(firstLabel?.[1], '概览')
 })
 
-test('侧栏两个按钮：农场与牧场，读写全局场景且不发请求', () => {
+test('侧栏三个入口：农场、牧场与餐厅并列，场景切换读写全局场景且不发请求', () => {
   const switcher = SOURCE['web/src/components/SidebarSceneSwitch.vue']
+  const menu = SOURCE['web/src/router/menu.ts']
 
   assert.match(switcher, /label: '农场'/)
   assert.match(switcher, /label: '牧场'/)
-  // 两个按钮而不是一个「去牧场」切换键：当前场景要能一眼看出来。
+  assert.match(switcher, />\s*餐厅\s*</)
+  assert.match(switcher, /to="\/restaurant"/)
+  // 场景按钮用 v-for 渲染，当前场景要能一眼看出来；餐厅入口与它们并列且互斥高亮。
   assert.match(switcher, /v-for="option in OPTIONS"/)
-  assert.match(switcher, /:aria-pressed="scene === option\.value"/)
-  assert.match(switcher, /sceneStore\.setScene\(option\.value\)/)
+  assert.match(switcher, /:aria-pressed="!isRestaurant && scene === option\.value"/)
+  assert.match(switcher, /sceneStore\.setScene\(value\)/)
   assert.match(switcher, /role="group"/)
-  assert.match(switcher, /aria-label="切换游戏场景"/)
+  assert.match(switcher, /aria-label="切换游戏场景与餐厅入口"/)
+  assert.match(switcher, /repeat\(3, minmax\(0, 1fr\)\)/)
+
+  // 餐厅不再在「农事」分组里重复出现，但路由定义仍保留给顶栏标题和直达访问。
+  assert.match(menu, /path: 'restaurant'[\s\S]{0,260}showInNav: false/)
 
   // 场景只是浏览偏好，组件里不能自己存一份、也不能顺手拉数据。
   assert.doesNotMatch(switcher, /modelValue/)

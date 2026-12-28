@@ -50,13 +50,15 @@ interface RuntimeConfig extends SystemConfig {
 // 2026-12-18 晚: QQ 包更新到 1.18.2.25（config.version=1.18.2.25, proto=20261218），
 // 与微信 97 包同为 1.18.2.25_20261218；QQ TSDK 同时换到 v3.9.0.1797585980。
 // 仓库沿用“版本_协议日期”拼法；12-11 构建的 1.18.1.14 + 20261210 已验证与线上一致。
-// 2026-12-28: QQ 与微信升级到 1.19.0.2_20261228（QQ 配置资源 version=1.19.0.2, proto=20261228；
-// 微信缓存 bundle 版本与 QQ settings 一致）；QQ TSDK 同时换到 v3.9.0.1798376485。
-const DEFAULT_CLIENT_VERSION = '1.19.0.2_20261228';
-const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1798397400000;
-// 2026-12-28: 微信端缓存资源同步到 1.19.0.2_20261228。
-const DEFAULT_WX_CLIENT_VERSION = '1.19.0.2_20261228';
-const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1798397400000;
+// 2026-12-28 晚: QQ 端升级到 1.19.0.6_20261228（QQ 配置资源 version=1.19.0.6, proto=20261228）；
+// QQ TSDK 同时换到 v3.9.0.1798442470。
+const DEFAULT_CLIENT_VERSION = '1.19.0.6_20261228';
+const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1798457000000;
+// 2026-12-28 晚: 微信端升级到 1.19.0.6_20261228（微信 101 包 config.version=1.19.0.6, proto=20261228；
+// wss ver=1.19.0.6_20261228；bundle 版本 mainscene=3cc0c/extraRes=5b321/mcRes=74170/rstRes=1ff98/delayRes=c92f2）。
+// 微信 TSDK 同时换到 v3.9.0.1798441594。
+const DEFAULT_WX_CLIENT_VERSION = '1.19.0.6_20261228';
+const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1798455660955;
 const DEFAULT_TIME_ZONE = 'Asia/Shanghai';
 
 // 曾经作为内置默认版本发布过的版本号。升级内置默认值时，旧配置里残留的这些
@@ -65,6 +67,7 @@ const DEFAULT_TIME_ZONE = 'Asia/Shanghai';
 // 只列出历史默认值，用户主动填写的其它版本仍按时间戳规则保留。
 const LEGACY_DEFAULT_CLIENT_VERSIONS: Record<'qq' | 'wx', readonly string[]> = {
     qq: [
+        '1.19.0.2_20261228',
         '1.18.3.29_20261223',
         '1.18.2.25_20261218',
         '1.18.2.24_20261218',
@@ -72,6 +75,7 @@ const LEGACY_DEFAULT_CLIENT_VERSIONS: Record<'qq' | 'wx', readonly string[]> = {
         '1.18.1.19_20261210',
     ],
     wx: [
+        '1.19.0.2_20261228',
         '1.18.3.29_20261223',
         '1.18.2.25_20261218',
         '1.18.2.24_20261218',

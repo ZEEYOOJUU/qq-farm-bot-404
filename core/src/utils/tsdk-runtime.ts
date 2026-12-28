@@ -11,19 +11,19 @@ const { ensureDataDir, getResourcePath } = require('../config/runtime-paths');
 const { log, logWarn } = require('./utils');
 
 // 两端各自下发独立构建：
-//   QQ   v3.9.0.1798376485 / 161051 B / 354e69c4…（2026-12-28，QQEX 农场小程序解包目录
-//        1112386029_3_4063580f3fbf8e3af3e7fd0baea8c236\tsdk\tsdk.wasm，同目录 game.js
-//        内的版本串即 v3.9.0.1798376485，对应客户端 1.19.0.2_20261228）
-//   微信  v3.9.0.1798375661 / 161005 B / ab251328…（2026-12-28，1.19.0.2 微信
-//        applet/packages/wx5306c5978fdb76e4/100/__APP__.wxapkg 内 tsdk/tsdk.wasm，
-//        同包 game.js 内的版本串即 v3.9.0.1798375661，对应客户端 1.19.0.2_20261228）
+//   QQ   v3.9.0.1798442470 / 161086 B / e3011e61…（2026-12-28 晚，QQ 1.19.0.6 解包目录
+//        1112386029_3_37732b84d36eaf3c681f741ca381f1ab\tsdk\tsdk.wasm，同目录 game.js
+//        内的版本串即 v3.9.0.1798442470，对应客户端 1.19.0.6_20261228）
+//   微信  v3.9.0.1798441594 / 161085 B / c2f1813b…（2026-12-28 晚，1.19.0.6 微信
+//        applet/packages/wx5306c5978fdb76e4/101/__APP__.wxapkg 内 tsdk/tsdk.wasm，
+//        同包 game.js 内的版本串即 v3.9.0.1798441594，对应客户端 1.19.0.6_20261228）
 // 二进制与版本号必须成对换：version 会被写进 wasm 内部再上报，
 // 只改其一会让 ACE 初始化直接失败。
-const TSDK_VERSION = 'v3.9.0.1798376485';
-const TSDK_SHA256 = '354e69c49b7cfba706229a0adfd8aca46c235120d537913980670931c25d43d6';
+const TSDK_VERSION = 'v3.9.0.1798442470';
+const TSDK_SHA256 = 'e3011e6143258d27102e75bde2fcd0d3a8dea5c0d44140c4dd29af22c30de799';
 const TSDK_BUILDS = Object.freeze({
     qq: { file: 'tsdk.wasm', version: TSDK_VERSION, sha256: TSDK_SHA256 },
-    wx: { file: 'tsdk-wx.wasm', version: 'v3.9.0.1798375661', sha256: 'ab251328dbf0e232e14bff51a40e8d8b6471ecb86974142de5977018ee9365fa' },
+    wx: { file: 'tsdk-wx.wasm', version: 'v3.9.0.1798441594', sha256: 'c2f1813b511f16b77adb8b467361ed390be3d8c26facc0777ae24c671bdefdd3' },
 });
 const MINI_PROGRAM_APP_IDS = Object.freeze({
     qq: '1112386029',

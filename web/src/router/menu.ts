@@ -68,6 +68,16 @@ export const menuRoutes: MenuItem[] = [
     group: 'farm',
   },
   {
+    path: 'restaurant',
+    name: 'restaurant',
+    label: '餐厅',
+    description: '餐厅经营、菜品订单、装修员工与任务',
+    icon: 'i-carbon-restaurant',
+    component: () => import('@/views/Restaurant.vue'),
+    // 入口在侧栏顶部与农场、牧场并列（SidebarSceneSwitch），不再重复出现在「农事」分组。
+    showInNav: false,
+  },
+  {
     path: 'activity',
     name: 'activity',
     label: '活动',

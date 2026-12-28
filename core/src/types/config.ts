@@ -131,6 +131,24 @@ export interface AutomationConfig extends RanchAutomationConfig {
   pet_auto_feed_target_days: number;
   /** 允许自动用点券买狗粮（默认关闭，钻石永不自动花） */
   pet_auto_feed_use_coupon: boolean;
+  /** 餐厅长期玩法自动化主开关（默认关闭）；开启后按子开关执行。 */
+  restaurant_auto_enabled: boolean;
+  /** 自动处理餐厅订单：结算已就绪订单、为空闲桌椅补发订单（不消耗资源）。 */
+  restaurant_auto_process_orders: boolean;
+  /** 自动领取餐厅成长/每日任务奖励（不消耗资源）。 */
+  restaurant_auto_claim_tasks: boolean;
+  /** 允许餐厅自动化执行消耗资源的动作（总控；默认关闭）。 */
+  restaurant_auto_allow_consume: boolean;
+  /** 自动补货（消耗美食金币 1034；需打开允许消耗资源）。 */
+  restaurant_auto_restock: boolean;
+  /** 自动使用时钟加速研发（消耗时钟 1035；需打开允许消耗资源）。 */
+  restaurant_auto_research_speedup: boolean;
+  /** 自动清理餐厅垃圾/社交物品（需打开允许消耗资源）。 */
+  restaurant_auto_clean_social: boolean;
+  /** 自动雇佣好友（人才市场好友，24 小时档；消耗美食金币，需打开允许消耗资源）。 */
+  restaurant_auto_hire_friend: boolean;
+  /** 爆单计划（2026123001）：仅自动领取可领档位奖励；活动结束后自动置为关闭。 */
+  restaurant_pass_auto_claim: boolean;
   /** 琼酿换万金：每日自动领取黑布林种子 */
   qingmei_auto_claim_seed: boolean;
   /** 琼酿换万金：自动酿造并分享出售 */

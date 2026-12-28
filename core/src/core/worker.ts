@@ -23,6 +23,7 @@ const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/s
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
 const { startTravelTimer } = require('../services/travel-auto');
+const { startRestaurantTimer } = require('../services/restaurant/automation');
 const { startPetCareTimer } = require('../services/pet-care-auto');
 const { createQingMeiAutomation, isQingMeiAutomationEnabled, QINGMEI_CHECK_INTERVAL_MS } = require('../services/qingmei-auto');
 const { isRareShopAutomationEnabled } = require('../services/rare-shop-auto');
@@ -546,6 +547,7 @@ async function runStartupSequence(canContinue: () => boolean = () => session.log
         startSolarTermClaimTimer();
         startQingMeiTimer();
         startTravelTimer(workerScheduler, () => session.loginReady);
+        startRestaurantTimer(workerScheduler, () => session.loginReady);
         startPetCareTimer(workerScheduler, () => session.loginReady);
     } catch (e: any) {
         log('系统', `登录启动序列执行失败: ${e.message}`, { module: 'system', event: '启动序列', result: 'error' });
@@ -889,6 +891,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
                 });
             }
                 startTravelTimer(workerScheduler, () => session.loginReady);
+                startRestaurantTimer(workerScheduler, () => session.loginReady);
                 startPetCareTimer(workerScheduler, () => session.loginReady);
         }
     }

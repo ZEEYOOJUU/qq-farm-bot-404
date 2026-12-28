@@ -363,6 +363,29 @@ function createDataProvider(options: DataProviderOptions) {
             callWorkerApi(resolveAccountRefId(accountRef), 'importYishuHuanfuShareKey', gid, text)
         ),
         // 川蜀纪行 · 宠物旅行
+        // 餐厅长期玩法（gamepb.restaurantpb）
+        getRestaurantState: (accountRef: string, view = 'all') => callWorkerApi(resolveAccountRefId(accountRef), 'getRestaurantState', view),
+        operateRestaurant: (accountRef: string, action: string, payload: any) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'operateRestaurant', action, payload)
+        ),
+        // 爆单计划 · 餐厅成长基金（2026123000 / 2026123001）
+        getRstBattlePass: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getRstBattlePass'),
+        claimRstBattlePass: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimRstBattlePass'),
+        buyRstBattlePassOffer: (accountRef: string, offerId: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'buyRstBattlePassOffer', offerId)
+        ),
+        buyRstBattlePassExp: (accountRef: string, diamondCount: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'buyRstBattlePassExp', diamondCount)
+        ),
+        sendRstBattlePassGift: (accountRef: string, targetGid: unknown, giftRuleId: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'sendRstBattlePassGift', targetGid, giftRuleId)
+        ),
+        resolveRstBattlePassGift: (accountRef: string, giftId: unknown, accept: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'resolveRstBattlePassGift', giftId, accept)
+        ),
+        markRstBattlePassAnimPlayed: (accountRef: string, tiers: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'markRstBattlePassAnimPlayed', tiers)
+        ),
         getTravelActivity: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelActivity'),
         /** 分区刷新：只发当前 tab 需要的只读请求 */
         getTravelTrip: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelTrip'),

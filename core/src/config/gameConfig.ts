@@ -157,6 +157,48 @@ interface BuffConfigItem {
     attr_value: number;
 }
 
+interface RestaurantCuisineConfig {
+    id: number;
+    name: string;
+    initialDishId: number;
+    description: string;
+    signatureDishIds: number[];
+}
+
+interface RestaurantDishConfig {
+    id: number;
+    name: string;
+    type: 'main' | 'side';
+    cuisineId: number;
+    cuisineName: string;
+    requiredLevel: number;
+    profit: number;
+    exp: number;
+    buyPrice: number;
+    sellPrice: number;
+    researchCost: number | null;
+    ingredientCount: number | null;
+    candidateIngredientIds: number[];
+    description: string;
+    studyTimeMs: number;
+    proficiencyCap: number | null;
+    icon: string;
+}
+
+interface RestaurantLevelConfig {
+    level: number;
+    exp: number;
+    employeeLimit: number;
+}
+
+interface RestaurantCatalogConfig {
+    sourceVersion: string;
+    cuisines: RestaurantCuisineConfig[];
+    dishes: RestaurantDishConfig[];
+    slotUnlockLevels: Record<string, number>;
+    levels: RestaurantLevelConfig[];
+}
+
 // ============ 等级经验表 ============
 let roleLevelConfig: RoleLevelItem[] | null = null;
 let levelExpTable: number[] | null = null;
@@ -183,6 +225,10 @@ const illustratedItemMap = new Map<number, IllustratedConfigItem>();
 let mutantIllustratedFruitIdsBySeed: Map<number, number[]> | null = null;
 let buffConfig: BuffConfigItem[] | null = null;
 const buffConfigMap = new Map<number, BuffConfigItem>();
+let restaurantCatalog: RestaurantCatalogConfig | null = null;
+const restaurantDishMap = new Map<number, RestaurantDishConfig>();
+const restaurantCuisineMap = new Map<number, RestaurantCuisineConfig>();
+const restaurantItemImageMap = new Map<number, string>();
 // 作物生长阶段贴图：plant_images/manifest.json，键 Crop_<作物ID> → 阶段 1-6 贴图 URL。
 const plantPhaseImageMap = new Map<number, Map<number, string>>();
 // 黄金变种贴图单独存在 plant_images/gold/Crop_<基础编号>，不能与普通作物共用一张表。
@@ -486,6 +532,42 @@ function loadConfigs(): void {
         }
     } catch (e: any) {
         console.warn('[配置] 加载 plant_images/manifest.json 失败:', e.message);
+    }
+
+    // 餐厅配置（1.19.0.6 rstRes/rstconfig：菜系、菜品、槽位解锁等级与餐厅等级表）。
+    try {
+        const restaurantPath = path.join(configDir, 'RestaurantCatalog.json');
+        if (fs.existsSync(restaurantPath)) {
+            restaurantCatalog = JSON.parse(fs.readFileSync(restaurantPath, 'utf8')) as RestaurantCatalogConfig;
+            restaurantDishMap.clear();
+            restaurantCuisineMap.clear();
+            for (const dish of restaurantCatalog?.dishes || []) {
+                const id = Number(dish?.id) || 0;
+                if (id > 0) restaurantDishMap.set(id, dish);
+            }
+            for (const cuisine of restaurantCatalog?.cuisines || []) {
+                const id = Number(cuisine?.id) || 0;
+                if (id > 0) restaurantCuisineMap.set(id, cuisine);
+            }
+            console.warn(`[配置] 已加载餐厅配置 (${restaurantCuisineMap.size} 菜系，${restaurantDishMap.size} 菜品)`);
+        }
+    } catch (e: any) {
+        console.warn('[配置] 加载 RestaurantCatalog.json 失败:', e.message);
+    }
+
+    // 餐厅物品图标映射：这些物品的图标来自 rstRes/furniture 等远程 bundle，不是旧版 seed 图片。
+    try {
+        restaurantItemImageMap.clear();
+        const itemImagePath = path.join(configDir, 'RestaurantItemImages.json');
+        if (fs.existsSync(itemImagePath)) {
+            const mapping = JSON.parse(fs.readFileSync(itemImagePath, 'utf8')) || {};
+            for (const [id, url] of Object.entries(mapping)) {
+                const numericId = Number(id);
+                if (numericId > 0 && String(url || '').trim()) restaurantItemImageMap.set(numericId, String(url).trim());
+            }
+        }
+    } catch (e: any) {
+        console.warn('[配置] 加载 RestaurantItemImages.json 失败:', e.message);
     }
 
     // 图片目录只在加载配置时扫描，避免列表请求为每个物品反复访问磁盘。
@@ -1021,6 +1103,22 @@ function getMutantDisplayPlantId(plantId: number | string, mutantIds: Array<numb
 // 启动时加载配置
 loadConfigs();
 
+function getRestaurantCatalog(): RestaurantCatalogConfig | null {
+    return restaurantCatalog;
+}
+
+function getRestaurantDishById(dishId: number): RestaurantDishConfig | undefined {
+    return restaurantDishMap.get(Number(dishId) || 0);
+}
+
+function getRestaurantCuisineById(cuisineId: number): RestaurantCuisineConfig | undefined {
+    return restaurantCuisineMap.get(Number(cuisineId) || 0);
+}
+
+function getRestaurantItemImageById(itemId: number): string {
+    return restaurantItemImageMap.get(Number(itemId) || 0) || '';
+}
+
 module.exports = {
     loadConfigs,
     isInvalidPlant,
@@ -1046,6 +1144,10 @@ module.exports = {
     getItemById,
     getShopGoodsById,
     getItemImageById,
+    getRestaurantItemImageById,
+    getRestaurantCatalog,
+    getRestaurantDishById,
+    getRestaurantCuisineById,
     getSeedPrice,
     getFruitPrice,
     parseSells,

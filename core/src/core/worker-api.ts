@@ -53,6 +53,8 @@ const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
     'getTravelMap',
     'getTravelDiaries',
     'getTravelPass',
+    'getRestaurantState',
+    'getRstBattlePass',
     'getTravelCardHolders',
     'getTravelCardInbox',
     'getWeatherFriends',
@@ -534,6 +536,33 @@ export class WorkerApiDispatcher {
                     break;
                 case 'claimTravelPass':
                     result = await require('../services/activity-center').claimTravelPass();
+                    break;
+                case 'getRestaurantState':
+                    result = await require('../services/restaurant').getRestaurantState(undefined, args[0] || 'all');
+                    break;
+                case 'operateRestaurant':
+                    result = await require('../services/restaurant').operateRestaurant(undefined, args[0], args[1]);
+                    break;
+                case 'getRstBattlePass':
+                    result = await require('../services/activity-center').getRstBattlePass();
+                    break;
+                case 'claimRstBattlePass':
+                    result = await require('../services/activity-center').claimRstBattlePass();
+                    break;
+                case 'buyRstBattlePassOffer':
+                    result = await require('../services/activity-center').buyRstBattlePassOffer(undefined, args[0]);
+                    break;
+                case 'buyRstBattlePassExp':
+                    result = await require('../services/activity-center').buyRstBattlePassExp(undefined, args[0]);
+                    break;
+                case 'sendRstBattlePassGift':
+                    result = await require('../services/activity-center').sendRstBattlePassGift(undefined, args[0], args[1]);
+                    break;
+                case 'resolveRstBattlePassGift':
+                    result = await require('../services/activity-center').resolveRstBattlePassGift(undefined, args[0], args[1]);
+                    break;
+                case 'markRstBattlePassAnimPlayed':
+                    result = await require('../services/activity-center').markRstBattlePassAnimPlayed(undefined, args[0]);
                     break;
                 case 'placeTravelItem':
                     result = await require('../services/activity-center').placeTravelItem(undefined, args[0]);

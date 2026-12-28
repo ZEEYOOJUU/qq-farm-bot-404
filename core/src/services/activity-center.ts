@@ -22,6 +22,7 @@ const { createPetDiaryService } = require('./activity-center/pet-diary');
 const { createYishuHuanfuActivityService } = require('./activity-center/yishuhuanfu');
 const { createWinterWishActivityService } = require('./activity-center/winter-wish');
 const { createTravelService } = require('./activity-center/travel');
+const { createRstBattlePassService } = require('./activity-center/rst-battle-pass');
 const {
     createEmptyCharityRedFlowerState,
     loadCharityRedFlowerState,
@@ -587,6 +588,10 @@ const travelService = createTravelService({
     ),
 });
 
+const rstBattlePassService = createRstBattlePassService({
+    types, sendMsgAsync, getServerTimeSec, int64String, int64Number, itemDto, businessError, serializeMutation,
+});
+
 function serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
     const result = mutationTail.then(operation, operation);
     mutationTail = result.then(() => undefined, () => undefined);
@@ -665,6 +670,15 @@ module.exports = {
     getTravelMap: travelService.getTravelMap,
     getTravelDiaries: travelService.getTravelDiaries,
     getTravelPass: travelService.getTravelPass,
+    /** 爆单计划 · 餐厅成长基金（2026123000 / 2026123001） */
+    getRstBattlePass: rstBattlePassService.getRstBattlePassActivity,
+    claimRstBattlePass: rstBattlePassService.claimRstBattlePass,
+    autoClaimRstBattlePass: rstBattlePassService.autoClaimRstBattlePass,
+    buyRstBattlePassOffer: rstBattlePassService.buyRstBattlePassOffer,
+    buyRstBattlePassExp: rstBattlePassService.buyRstBattlePassExp,
+    sendRstBattlePassGift: rstBattlePassService.sendRstBattlePassGift,
+    resolveRstBattlePassGift: rstBattlePassService.resolveRstBattlePassGift,
+    markRstBattlePassAnimPlayed: rstBattlePassService.markRstBattlePassAnimPlayed,
     /** 明信片：碎片解锁 + 好友持卡查询 + 社交收件箱（CardBookService） */
     getTravelCardHolders: travelService.getTravelCardHolders,
     getTravelCardInbox: travelService.getTravelCardInbox,

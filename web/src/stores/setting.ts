@@ -74,6 +74,17 @@ export interface AutomationConfig {
   pet_auto_feed_target_days?: number
   /** 允许自动用点券买狗粮 */
   pet_auto_feed_use_coupon?: boolean
+  /** 餐厅长期玩法自动化 */
+  restaurant_auto_enabled?: boolean
+  restaurant_auto_process_orders?: boolean
+  restaurant_auto_claim_tasks?: boolean
+  restaurant_auto_allow_consume?: boolean
+  restaurant_auto_restock?: boolean
+  restaurant_auto_research_speedup?: boolean
+  restaurant_auto_clean_social?: boolean
+  restaurant_auto_hire_friend?: boolean
+  /** 爆单计划自动领取 */
+  restaurant_pass_auto_claim?: boolean
   /** 琼酿换万金：每日自动领取黑布林种子 */
   qingmei_auto_claim_seed?: boolean
   /** 琼酿换万金：自动酿造并分享出售 */

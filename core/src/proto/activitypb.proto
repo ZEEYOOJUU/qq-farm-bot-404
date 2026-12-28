@@ -21,6 +21,8 @@ message ActivityContent {
     int64 field_22 = 22;
     int64 field_23 = 23;
     int64 settle_start_time = 24;
+    // 官方 1.19.0.2 字段 25：活动可见场景（1=农场 3=餐厅）。
+    repeated int32 game_scene_ids = 25 [packed = true];
 }
 
 message ActivityItem {
@@ -589,6 +591,19 @@ message GetGroupReply {
     ActivityData group = 1;
 }
 
+// 爆单计划 / 餐厅成长基金（活动类型 23 GROWTH_FUND，client_id 222）操作请求。
+// 字段号取自官方 1.19.0.2 activitypb.OperateRequest 编码器。
+message RstBattlePassOperateRequest {
+    int64 id = 1;
+    int64 cmd = 2;
+    GrowthFundClaimReq growth_fund_claim = 200;
+    GrowthFundBuyExpReq growth_fund_buy_exp = 201;
+    GrowthFundMarkAnimPlayedReq growth_fund_mark_anim_played = 202;
+    GrowthFundBuyOfferReq growth_fund_buy_offer = 203;
+    GrowthFundSendGiftReq growth_fund_send_gift = 204;
+    GrowthFundResolveGiftReq growth_fund_resolve_gift = 205;
+}
+
 // 青酿/琼酿共用 QingMei 协议槽位。2026-12 新一期活动「琼酿换万金」：
 // 活动组 2026121700，日种子 2026121701（领种子 operate_type=4，field 103 grant_id=5，
 // 每日 24 个黑布林种子 item 20017），主活动 2026121702（type=12，黑布林 item 40017，
@@ -852,6 +867,9 @@ message ActivityOperateReply {
     MilkTeaGuideStepRsp milk_tea_guide_step = 174;
     UnlockGrowthFundRsp growth_fund_unlock = 175;
     ClaimGrowthFundRsp growth_fund_claim = 176;
+    GrowthFundBuyExpRsp growth_fund_buy_exp = 200;
+    GrowthFundBuyOfferRsp growth_fund_buy_offer = 201;
+    GrowthFundSendGiftRsp growth_fund_send_gift = 203;
     MilkTeaSetSubscribeRsp milk_tea_set_subscribe = 179;
     WishSignDrawRsp wish_sign_draw = 151;
     WishSignClaimRsp wish_sign_claim = 152;
